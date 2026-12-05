@@ -292,3 +292,42 @@ def test_seven_b_protocol_has_the_added_anchor_methods():
     overrides = protocol["anchor_strength_overrides"]
     assert overrides["dapr_sym_weak"] == overrides["dapr_weak"] == overrides["der_pp_weak"] == 0.01
     assert overrides["dapr"] == overrides["der_pp"] == 0.1
+
+
+# --- Course feedback: dapr_random, dapr_base, reversed-preference test ----------------------------
+def test_feedback_methods_select_and_anchor_as_designed():
+    buffer = _buffer()
+    assert "dapr_random" in mfr_replay.METHODS and "dapr_base" in mfr_replay.METHODS
+    for method in ("dapr_random", "dapr_base"):
+        assert method in mfr_dpo.ANCHOR_METHODS and method not in mfr_dpo.SYMMETRIC_ANCHOR_METHODS
+    assert plan_interval(buffer, "dapr_random", 12, np.random.default_rng(3)) == \
+        plan_interval(buffer, "random", 12, np.random.default_rng(3))
+    assert not mfr_replay.needs_refresh("dapr_random")
+    assert plan_interval(buffer, "dapr_base", 12, np.random.default_rng(3)) == \
+        plan_interval(buffer, "lowest_margin", 12, np.random.default_rng(3))
+    assert mfr_replay.needs_refresh("dapr_base")
+    assert mfr_dpo.BASE_ANCHOR_METHODS == ("dapr_base",)
+
+
+def test_feedback_methods_use_dapr_strength():
+    from mfr_utils import method_anchor_strength
+    protocol = load_protocol(ROOT / "configs" / "experiment_protocol.json")
+    for method in ("dapr_random", "dapr_base"):
+        assert method_anchor_strength(protocol, method) == method_anchor_strength(protocol, "dapr_weak") == 0.01
+
+
+def test_reversal_protocol_and_data():
+    protocol = load_protocol(ROOT / "configs" / "reversal_protocol.json")
+    assert protocol_behaviors(protocol) == ("helpful", "helpfulrev")
+    assert protocol["orders"] == {"1": ["helpful", "helpfulrev"]}
+    splits = mfr_data.load_splits(ROOT / protocol["data_dir"])     # verifies hashes and leaks
+    original = mfr_data.load_splits(ROOT / "data" / "v2")["helpful"]
+    for split in mfr_data.SPLITS:
+        keep, flip = splits["helpful"][split], splits["helpfulrev"][split]
+        assert len(keep) + len(flip) == len(original[split])
+        assert not set(keep["prompt"]) & set(flip["prompt"])
+        source = original[split].set_index("id")
+        assert (keep.set_index("id")["chosen"] == source.loc[keep["id"], "chosen"]).all()
+        assert list(flip["rejected"]) == list(source.loc[flip["source_pair_id"], "chosen"])
+        assert list(flip["chosen"]) == list(source.loc[flip["source_pair_id"], "rejected"])
+    assert buffer_seed(0, "helpfulrev") != buffer_seed(0, "helpful")

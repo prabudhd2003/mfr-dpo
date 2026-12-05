@@ -16,6 +16,7 @@ METHOD_ORDER = [
     "ewc_100", "ewc_1000", "ewc_10000", "mfr_balanced", "mfr_at_risk",
     "der_pp", "der_pp_weak", "dapr_sym", "dapr_sym_weak", "dapr_lambda_0p003", "dapr_lambda_0p03",
     "random_old1", "random_old4", "random_buf250", "random_buf1000", "dapr_weak_old1", "dapr_weak_old4", "dapr_weak_buf250", "dapr_weak_buf1000",
+    "dapr_random", "dapr_base",
 ]
 METHOD_COLORS = {
     "none": "#6b6a66", "random": "#2a78d6", "random_high": "#7857c5",
@@ -31,6 +32,7 @@ METHOD_COLORS = {
     "random_old1": "#9cc3ec", "random_old4": "#1d4f8f", "random_buf250": "#6fa3dc",
     "random_buf1000": "#163d6e", "dapr_weak_old1": "#f5d58c", "dapr_weak_old4": "#a87410",
     "dapr_weak_buf250": "#f0c460", "dapr_weak_buf1000": "#7d5608",
+    "dapr_random": "#c46a1a", "dapr_base": "#6d8f9c",
 }
 DATASETS = ["safe", "helpful", "quality"]
 
@@ -394,6 +396,7 @@ SELECTION_SCORES = {
     "dapr_weak_old4": lambda rows: -rows["current_margin"],
     "dapr_weak_buf250": lambda rows: -rows["current_margin"],
     "dapr_weak_buf1000": lambda rows: -rows["current_margin"],
+    "dapr_base": lambda rows: -rows["current_margin"],
     "mfr": lambda rows: rows["peak_margin"] - rows["current_margin"],
     "mfr_balanced": lambda rows: rows["peak_margin"] - rows["current_margin"],
     "cpmr": lambda rows: -np.minimum(rows["current_margin"], rows["projected_margin"]),

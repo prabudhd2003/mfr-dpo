@@ -1,0 +1,40 @@
+{
+  "created_at_utc": "2026-12-05T20:47:51.380903+00:00",
+  "data_version": "v2rev",
+  "derived_from": "data/v2 helpful (seeded half split; second half reversed)",
+  "files": {
+    "helpful_test.jsonl": {
+      "rows": 150,
+      "sha256": "8c16b56b7ba6c470a704177f37693318fc6aea184391bc3e1cabb153bb8fceb9"
+    },
+    "helpful_train.jsonl": {
+      "rows": 1000,
+      "sha256": "84a9fa9084c7f6aa63eb1122b96daa77517f4351d8e789dd49c1f7c9ced6c542"
+    },
+    "helpful_val.jsonl": {
+      "rows": 100,
+      "sha256": "8cdf9a3863682f92ac3387b1f2c1612e207fc8d7e94b478819b424e9cb0bbe3d"
+    },
+    "helpfulrev_test.jsonl": {
+      "rows": 150,
+      "sha256": "9097781d9c0fcb9704c64e913eb7ab3759d4532cad2c2577c4c72173c3669bdf"
+    },
+    "helpfulrev_train.jsonl": {
+      "rows": 1000,
+      "sha256": "12a89d51e7cf7a57b28b30d97287fa2a2efa37131230efb339da3a1596a013a8"
+    },
+    "helpfulrev_val.jsonl": {
+      "rows": 100,
+      "sha256": "0732f058946729398c84e2bf598f56ea8138e8e0ecd877dbd86e5c9f214a6cd7"
+    }
+  },
+  "max_tokens": 1024,
+  "model_name": "Qwen/Qwen2.5-1.5B-Instruct",
+  "model_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "source_revisions": {
+    "helpful": "990b2711a36180dd19d9c94b8627844866f8982a",
+    "quality": "3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
+    "safe": "9421ffafec3fa40a1f1a7d567b4d525079477ecb"
+  },
+  "split_seed": 0
+}

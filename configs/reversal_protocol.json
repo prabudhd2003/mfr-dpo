@@ -1,0 +1,81 @@
+{
+  "protocol_version": "2.1-reversal",
+  "data_version": "v2rev",
+  "data_dir": "data/v2rev",
+  "model_name": "Qwen/Qwen2.5-1.5B-Instruct",
+  "model_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+  "behaviors": [
+    "helpful",
+    "helpfulrev"
+  ],
+  "orders": {
+    "1": [
+      "helpful",
+      "helpfulrev"
+    ]
+  },
+  "methods": [
+    "none",
+    "random",
+    "dapr_weak"
+  ],
+  "secondary_methods": [
+    "lowest_margin",
+    "der_pp_weak",
+    "dapr_sym_weak"
+  ],
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "transfer_methods": [
+    "none",
+    "random",
+    "lowest_margin",
+    "dapr_weak",
+    "der_pp_weak",
+    "dapr_sym_weak"
+  ],
+  "joint_seeds": [
+    0
+  ],
+  "train_pairs": 1000,
+  "val_pairs": 100,
+  "test_pairs": 150,
+  "max_tokens": 1024,
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "lora_dropout": 0.05,
+  "beta": 0.1,
+  "learning_rate": 0.0001,
+  "epochs": 1,
+  "new_per_step": 18,
+  "old_per_step": 2,
+  "micro_batch": 2,
+  "buffer_size": 500,
+  "refreshes": 5,
+  "max_share_per_dataset": 0.75,
+  "fmcr_velocity_decay": 0.5,
+  "fmcr_forecast_horizon": 1.0,
+  "anchor_strength": 0.1,
+  "dapr_huber_delta": 1.0,
+  "mir_lookahead_steps": 1,
+  "ewc_fisher_pairs": 500,
+  "ewc_fisher_batch_size": 1,
+  "primary_metric": "accuracy",
+  "secondary_metric": "accuracy_sum",
+  "new_learning_tolerance_points": 2.0,
+  "generation": {
+    "do_sample": false,
+    "max_new_tokens": 512,
+    "batch_size": 4
+  },
+  "old_per_step_overrides": {},
+  "anchor_strength_overrides": {
+    "dapr_weak": 0.01,
+    "der_pp_weak": 0.01,
+    "dapr_sym_weak": 0.01
+  },
+  "ewc_coefficients": {}
+}

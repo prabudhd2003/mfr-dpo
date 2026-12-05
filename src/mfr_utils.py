@@ -63,7 +63,7 @@ def protocol_behaviors(protocol):
 
 def buffer_seed(seed, dataset):
     """Stable method-independent seed for one behavior's buffer candidates."""
-    codes = {"helpful": 1, "safe": 2, "quality": 3, "summarize": 4, "code": 5}
+    codes = {"helpful": 1, "safe": 2, "quality": 3, "summarize": 4, "code": 5, "helpfulrev": 6}
     return int(seed) * 100 + codes.get(dataset, 9)
 
 

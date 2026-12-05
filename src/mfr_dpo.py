@@ -26,9 +26,15 @@ SYMMETRIC_ANCHOR_METHODS = ("der_pp", "der_pp_weak", "dapr_sym", "dapr_sym_weak"
 DAPR_LAMBDA_METHODS = ("dapr_lambda_0p003", "dapr_lambda_0p03")
 # Budget sensitivity (D3): DAPR-weak with another replay count or buffer size; same anchor.
 DAPR_BUDGET_METHODS = ("dapr_weak_old1", "dapr_weak_old4", "dapr_weak_buf250", "dapr_weak_buf1000")
+# Course-feedback ablations. dapr_random: DAPR's one-sided anchor with RANDOM replay selection.
+# dapr_base: DAPR (lowest margin, one-sided) but anchored to the FROZEN BASE model's token
+# log-probabilities instead of the pair's learned peak (a DPO-Positive-style target).
+BASE_ANCHOR_METHODS = ("dapr_base",)
+FEEDBACK_ANCHOR_METHODS = ("dapr_random", *BASE_ANCHOR_METHODS)
 ANCHOR_METHODS = (
     "dapr", "dapr_weak", "dapr_gated", "dapr_c", "copr_adapted",
     *SYMMETRIC_ANCHOR_METHODS, *DAPR_LAMBDA_METHODS, *DAPR_BUDGET_METHODS,
+    *FEEDBACK_ANCHOR_METHODS,
 )
 EWC_METHODS = ("ewc_100", "ewc_1000", "ewc_10000")
 # Diagnostics that describe the anchors actually applied. They are averaged over anchored
@@ -530,8 +536,14 @@ def score_margins(model, tokenizer, df, beta=0.1, batch_size=4, max_tokens=1024,
 
 @torch.no_grad()
 def score_preference_anchors(model, tokenizer, df, batch_size=4, max_tokens=1024,
-                             desc="saving peak anchors"):
-    """Capture exact peak-time response-token log probabilities for DAPR/COPR-adapted."""
+                             desc="saving peak anchors", use_base=False):
+    """Capture exact peak-time response-token log probabilities for DAPR/COPR-adapted.
+
+    use_base=True scores with the LoRA adapter disabled, i.e. the frozen base model (dapr_base).
+    """
+    if use_base:
+        with model.disable_adapter():
+            return score_preference_anchors(model, tokenizer, df, batch_size, max_tokens, desc)
     was_training = model.training
     model.eval()
     rows = df.to_dict("records")

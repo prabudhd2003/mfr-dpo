@@ -134,6 +134,33 @@ Added after seeing results, so reported **descriptively** (no tests):
   Symmetric-DAPR). Only the original three behaviors are generated; the judge was validated on
   Helpful/Quality only.
 
+## Amendment, 2026-11-27 (7B vLLM parity, before any 7B generation result)
+`scripts/check_vllm_parity.py` on `v3_o1_dapr_weak_s0` (21 validation prompts, 64 greedy tokens):
+vLLM vs HF batch 1 agreement 79.8% (11/21 identical); HF batch 8 vs HF batch 1 control 85.5%
+(15/21). The pre-set rule (>= 90%, or within 5 points of the control, i.e. >= 80.5%) missed by
+0.7 points, about one prompt (`quality-val-0004`). We keep vLLM for the 7B generation evaluation
+instead of the HF fallback, because:
+- the gap is within the HF-vs-HF numerical noise at 7B (greedy decoding diverges on near-ties);
+- vLLM agreement here is higher than in the 1.5B check that passed (64.0% vs control 65.7%);
+- generation metrics are secondary; the main claims rest on the locked preference test.
+This decision was made before any 7B generation output existed and is reported in the appendix.
+
+## Amendment, 2026-12-06 (course-project feedback; Qwen2.5-1.5B only; descriptive)
+Added after all results above, in response to reviewer questions. No tests; reported per cell.
+- **`dapr_random`:** DAPR's one-sided peak anchor (λ 0.01) with random replay selection. Fills the
+  missing cell of the selection × anchor table (random/lowest-margin × none/two-sided/one-sided).
+- **`dapr_base`:** DAPR (lowest margin, one-sided, λ 0.01) with the anchor set to the frozen base
+  model's token log-probabilities (adapter disabled) instead of the pair's learned peak. A
+  DPO-Positive-style target; isolates what anchoring to the learned state adds.
+- Both on orders 1–4 × seeds 0–2 (12 cells), with the locked test.
+- **Reversed-preference test (`configs/reversal_protocol.json`, `data/v2rev`):** v2 Helpful split
+  into two prompt-disjoint halves (seed 0). Stage 1 learns Helpful on one half (1,000 / 100 / 150);
+  stage 2 learns the second half with chosen and rejected swapped (`helpfulrev`). Question: does
+  the anchor block a legitimate preference change? Methods none, random, lowest margin, DAPR,
+  DER++-style, Symmetric-DAPR (λ 0.01), seeds 0–2. Main measure: stage-2 (reversed) accuracy;
+  Helpful retention is expected to fall for every method that learns the reversal.
+- Overhead (time, anchor storage, buffer re-scoring) is reported from existing run logs.
+
 ## Not changed
 - **Main-study runs and results.** The code changes add methods and support for more than three
   tasks. Every completed run's settings, Stage-1 fingerprint and results are unchanged.

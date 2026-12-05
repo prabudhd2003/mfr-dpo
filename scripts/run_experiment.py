@@ -59,6 +59,8 @@ DAPR_RULES = {
     "dapr_weak_old4": "lowest_margin_weak_directional_peak_token_anchor_v1",
     "dapr_weak_buf250": "lowest_margin_weak_directional_peak_token_anchor_v1",
     "dapr_weak_buf1000": "lowest_margin_weak_directional_peak_token_anchor_v1",
+    "dapr_random": "random_directional_peak_token_anchor_v1",
+    "dapr_base": "lowest_margin_directional_frozen_base_token_anchor_v1",
 }
 
 
@@ -66,7 +68,9 @@ def evaluation_sets(protocol):
     """Validation sets scored after every stage: the original three (in their original order) plus
     any extra behaviors the protocol declares (5-task extension)."""
     original = ("safe", "helpful", "quality")
-    return original + tuple(b for b in protocol_behaviors(protocol) if b not in original)
+    behaviors = protocol_behaviors(protocol)
+    return (tuple(b for b in original if b in behaviors)
+            + tuple(b for b in behaviors if b not in original))
 
 
 def resolve_source_run(recorded, run_dir):
@@ -121,6 +125,7 @@ def update_buffer(model, tokenizer, buffer, stage, dataset, train_df, stage_dir,
         anchors.update(mfr_dpo.score_preference_anchors(
             model, tokenizer, candidates, max_tokens=protocol["max_tokens"],
             desc=f"stage {stage}: peak token anchors",
+            use_base=method in mfr_dpo.BASE_ANCHOR_METHODS,
         ))
     older_rows = buffer.rows(exclude_dataset=dataset)
     if len(older_rows):
@@ -343,6 +348,7 @@ def main():
             anchors = mfr_dpo.score_preference_anchors(
                 model, tokenizer, buffer.rows(), max_tokens=protocol["max_tokens"],
                 desc="initial peak token anchors",
+                use_base=args.method in mfr_dpo.BASE_ANCHOR_METHODS,
             )
     ewc_states = []
     if args.method in mfr_dpo.EWC_METHODS and len(buffer):

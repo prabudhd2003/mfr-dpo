@@ -478,3 +478,32 @@ for b in der_pp_weak lowest_margin dapr_sym_weak; do
   $E judge $Q7E --candidate-run $QR/v3_o[1-3]_dapr_weak_s[0-2] --baseline-run $QR/v3_o[1-3]_${b}_s[0-2]
 done
 ```
+
+### 14e. Course-feedback runs (1.5B; EXTENSION.md amendment 2026-12-06)
+```bash
+cd /project2/xiangren_1987/grp26-mfr-dpo && source ~/mfr_env.sh
+REPO=$PWD; A=$REPO/artifacts; RV=$REPO/artifacts_reversal
+MAIN=$REPO/configs/experiment_protocol.json; REV=$REPO/configs/reversal_protocol.json
+SB="sbatch --partition=gpu --nodes=1 --ntasks=1 --cpus-per-task=8 --mem=64G --gpus-per-task=l40s:1"
+# a. dapr_random + dapr_base on orders 1-4 x seeds 0-2 (3 jobs of 4 cells)
+for part in 0 1 2; do
+  for s in $part; do for o in 1 2 3 4; do echo "$o $s dapr_random,dapr_base"; done; done > ~/fb_train_s$part.txt
+  $SB --job-name=fb-s$part --time=06:00:00 --account=xiangren_1987 --output=$A/logs/%x_%j.out \
+    $REPO/scripts/carc_batch.sh group $MAIN $A ~/fb_train_s$part.txt
+done
+# b. reversed-preference test: cache, then one job for 3 seeds x 6 methods
+mkdir -p $RV/huggingface/hub
+ln -sfn $A/huggingface/hub/models--Qwen--Qwen2.5-1.5B-Instruct $RV/huggingface/hub/
+python scripts/submit_second_model_carc.py cache --protocol $REV --output-dir $RV --account xiangren_1987
+# after the cache job: 
+for s in 0 1 2; do echo "1 $s none,random,lowest_margin,dapr_weak,der_pp_weak,dapr_sym_weak"; done > ~/rev_train.txt
+$SB --job-name=rev-train --time=10:00:00 --account=xiangren_1987 --output=$RV/logs/%x_%j.out \
+  $REPO/scripts/carc_batch.sh group $REV $RV ~/rev_train.txt
+# c. locked tests after training (none runs first in each list)
+for s in 0 1 2; do for o in 1 2 3 4; do for m in dapr_random dapr_base; do echo $A/runs/v2_o${o}_${m}_s$s; done; done; done > ~/fb_locked.txt
+{ for s in 0 1 2; do echo $RV/runs/v2rev_o1_none_s$s; done
+  for s in 0 1 2; do for m in random lowest_margin dapr_weak der_pp_weak dapr_sym_weak; do echo $RV/runs/v2rev_o1_${m}_s$s; done; done; } > ~/rev_locked.txt
+$SB --job-name=fb-locked --time=06:00:00 --account=xiangren_1987 --output=$A/logs/%x_%j.out $REPO/scripts/carc_batch.sh locked $MAIN $A ~/fb_locked.txt
+$SB --job-name=rev-locked --time=06:00:00 --account=xiangren_1987 --output=$RV/logs/%x_%j.out $REPO/scripts/carc_batch.sh locked $REV $RV ~/rev_locked.txt
+```
+

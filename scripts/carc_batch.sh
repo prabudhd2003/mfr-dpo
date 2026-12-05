@@ -17,8 +17,14 @@ while read -r first second third; do
   case "$MODE" in
     group)
       echo "=== order $first seed $second: $third"
-      bash "$REPO/scripts/carc_second_model_job.sh" group "$REPO" "$OUTPUT_DIR" "$ENV" l40s \
-        "$PROTOCOL" "$first" "$second" "$third" || echo "FAILED order $first seed $second"
+      if [ "$(basename "$PROTOCOL")" = "experiment_protocol.json" ]; then
+        # main 1.5B protocol: the original worker (it reads that protocol itself)
+        bash "$REPO/scripts/carc_job.sh" group "$REPO" "$OUTPUT_DIR" "$ENV" l40s \
+          "$first" "$second" "$third" || echo "FAILED order $first seed $second"
+      else
+        bash "$REPO/scripts/carc_second_model_job.sh" group "$REPO" "$OUTPUT_DIR" "$ENV" l40s \
+          "$PROTOCOL" "$first" "$second" "$third" || echo "FAILED order $first seed $second"
+      fi
       ;;
     locked)
       if [ -f "$first/locked_test/results_test.csv" ]; then echo "skip $first"; continue; fi

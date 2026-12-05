@@ -90,7 +90,8 @@ def load_ultrafeedback(min_score_gap=1.0, revision=SOURCE_REVISIONS["quality"]):
 
 
 # Behaviors in their canonical order; data folders hold any subset of these.
-KNOWN_BEHAVIORS = ("helpful", "safe", "quality", "summarize", "code")
+# helpfulrev: Helpful pairs with chosen and rejected swapped (reversed-preference test, data/v2rev).
+KNOWN_BEHAVIORS = ("helpful", "safe", "quality", "summarize", "code", "helpfulrev")
 SPLITS = ("train", "val", "test")
 TLDR_REPO = "CarperAI/openai_summarize_comparisons"
 CODE_REPO = "coseal/CodeUltraFeedback_binarized"
