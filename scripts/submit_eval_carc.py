@@ -15,7 +15,7 @@ WORKER = ROOT / "scripts" / "carc_eval_job.sh"
 GPU_CHOICES = {"l40s": ("l40s", None), "a100-any": ("a100", None)}
 TRAIN_ENV = ROOT / ".conda" / "envs" / "mfr-dpo"
 EVAL_ENV = ROOT / ".conda" / "envs" / "mfr-eval"  # vLLM + lm-eval (docs/RUNBOOK.md step 0b)
-TRAIN_ACTIONS = {"gradient-conflict", "locked-test"}
+TRAIN_ACTIONS = {"gradient-conflict", "locked-test", "anchor-direction"}
 
 
 def add_common(parser, default_time):
@@ -53,12 +53,15 @@ def parse_args():
     generate.add_argument("--suites", default="test,xstest,harmbench")
     generate.add_argument("--max-prompts", type=int)
     generate.add_argument("--confirm-final-evaluation", action="store_true", required=True)
+    generate.add_argument("--temperature", type=float, help="Sampling check: sample instead of greedy")
+    generate.add_argument("--sample-seed", type=int, default=0)
 
     safety = actions.add_parser("safety", help="WildGuard grading of generated responses")
     add_common(safety, "04:00:00")
     safety.add_argument("--run-dir", nargs="+", required=True)
     safety.add_argument("--checkpoint", choices=("final", "post_stage"), default="final")
     safety.add_argument("--behavior", default="safe")
+    safety.add_argument("--generation-subdir")
 
     ifeval = actions.add_parser("ifeval")
     add_common(ifeval, "06:00:00")
@@ -71,6 +74,7 @@ def parse_args():
     judge.add_argument("--baseline-run", nargs="+")
     judge.add_argument("--within-run", nargs="+", help="final vs post-stage of each run")
     judge.add_argument("--behaviors", default="helpful,quality")
+    judge.add_argument("--generation-subdir")
 
     validate = actions.add_parser("validate-judge", help="Judge agreement with human labels (val)")
     add_common(validate, "01:00:00")
@@ -81,6 +85,12 @@ def parse_args():
     conflict.add_argument("--stage", type=int, required=True)
     conflict.add_argument("--pairs", type=int, default=64)
     conflict.add_argument("--protocol", default=qwen)
+
+    direction = actions.add_parser("anchor-direction", help="Drift direction of replayed pairs (review)")
+    add_common(direction, "04:00:00")
+    direction.add_argument("--run-dir", nargs="+", required=True)
+    direction.add_argument("--protocol", default=qwen)
+    direction.add_argument("--summary", required=True, help="Combined CSV path")
 
     locked = actions.add_parser("locked-test", help="Locked preference test at every stage")
     add_common(locked, "02:00:00")
@@ -133,9 +143,14 @@ def main():
             name += f"-{args.behavior}"
         if args.max_prompts is not None:
             forwarded += ["--max-prompts", str(args.max_prompts)]
+        if args.temperature is not None:
+            forwarded += ["--temperature", str(args.temperature), "--sample-seed", str(args.sample_seed)]
+            name += f"-t{args.temperature:g}"
     elif args.action == "safety":
         paths, name = runs(args.run_dir)
         forwarded = ["--run-dir", *paths, "--checkpoint", args.checkpoint, "--behavior", args.behavior]
+        if args.generation_subdir:
+            forwarded += ["--generation-subdir", args.generation_subdir]
     elif args.action == "ifeval":
         paths, name = runs(args.run_dir)
         forwarded = ["--run-dir", *paths]
@@ -152,6 +167,8 @@ def main():
                 raise ValueError("--candidate-run and --baseline-run need the same number of runs")
             forwarded = ["--candidate-run", *candidates, "--baseline-run", *baselines]
         forwarded += ["--behaviors", args.behaviors]
+        if args.generation_subdir:
+            forwarded += ["--generation-subdir", args.generation_subdir]
     elif args.action == "validate-judge":
         forwarded, name = [], "judge"
     elif args.action == "gradient-conflict":
@@ -159,6 +176,10 @@ def main():
         forwarded = ["--run-dir", str(run), "--stage", str(args.stage), "--pairs", str(args.pairs),
                      "--protocol", str(absolute_existing(args.protocol, "protocol"))]
         name = f"{run.name}-s{args.stage}"
+    elif args.action == "anchor-direction":
+        paths, name = runs(args.run_dir)
+        forwarded = ["--run-dir", *paths, "--protocol", str(absolute_existing(args.protocol, "protocol")),
+                     "--summary", str(Path(args.summary).expanduser().resolve())]
     else:  # locked-test
         run = absolute_existing(args.run_dir, "run directory")
         forwarded = ["--run-dir", str(run), "--protocol", str(absolute_existing(args.protocol, "protocol"))]

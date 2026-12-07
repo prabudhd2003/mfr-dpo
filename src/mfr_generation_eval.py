@@ -84,6 +84,11 @@ def generation_subdir(checkpoint, behavior=None):
     raise ValueError(f"unknown checkpoint {checkpoint!r} / behavior {behavior!r}")
 
 
+def sampled_subdir(temperature, seed=0):
+    """Folder for the sampled-decoding check of the final checkpoint (amendment 2026-12-07)."""
+    return f"final_eval_t{float(temperature):g}_s{int(seed)}"
+
+
 def evaluation_adapter(run_dir, settings, checkpoint="final", behavior=None):
     """Adapter folder to generate from.
 

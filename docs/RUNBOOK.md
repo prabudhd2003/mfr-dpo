@@ -507,3 +507,113 @@ $SB --job-name=fb-locked --time=06:00:00 --account=xiangren_1987 --output=$A/log
 $SB --job-name=rev-locked --time=06:00:00 --account=xiangren_1987 --output=$RV/logs/%x_%j.out $REPO/scripts/carc_batch.sh locked $REV $RV ~/rev_locked.txt
 ```
 
+
+### 14f. Paper review ablations (EXTENSION.md amendment 2026-12-07)
+
+Shared variables (every wave). Set TA (training) and EA (evaluation) after checking account priority.
+```bash
+cd /project2/xiangren_1987/grp26-mfr-dpo && source ~/mfr_env.sh
+REPO=$PWD; A=$REPO/artifacts; R=$A/runs
+L=$REPO/artifacts_llama32_3b; LR=$L/runs
+Q=$REPO/artifacts_qwen7b_5task; QR=$Q/runs
+MAIN=$REPO/configs/experiment_protocol.json
+LP=$REPO/configs/second_model_protocol.json
+Q7=$REPO/configs/qwen7b_5task_protocol.json
+TA=xiangren_1987; EA=yzhao010_1531
+SB="sbatch --partition=gpu --nodes=1 --ntasks=1 --cpus-per-task=8 --mem=64G --gpus-per-task=l40s:1"
+E="python scripts/submit_eval_carc.py"
+```
+
+**Wave 1, training** (all independent; 12 jobs):
+```bash
+# a. 1.5B dev ablations: 9 methods x 8 dev cells, two cells per job (4 jobs, ~9 h each)
+DEV=der_pp_lambda_0p003,der_pp_lambda_0p03,dapr_sym_lambda_0p003,dapr_sym_lambda_0p03,dapr_chosen_only,dapr_rejected_only,dapr_l2,lm_sft_1p0,lm_sft_0p1
+for o in 1 2 3 4; do
+  printf "%s 0 %s\n%s 1 %s\n" $o $DEV $o $DEV > ~/rv_dev_o$o.txt
+  $SB --job-name=rv-dev-o$o --time=16:00:00 --account=$TA --output=$A/logs/%x_%j.out \
+    $REPO/scripts/carc_batch.sh group $MAIN $A ~/rv_dev_o$o.txt
+done
+# b. previous-stage reference on all 30 cells (2 jobs of 15 cells, ~9 h each)
+for part in 0 1; do
+  for s in 0 1 2 3 4; do for o in 1 2 3 4 5 6; do
+    [ $(( (o + s) % 2 )) = $part ] && echo "$o $s lm_prevref"
+  done; done > ~/rv_prevref_$part.txt
+  $SB --job-name=rv-prevref-$part --time=16:00:00 --account=$TA --output=$A/logs/%x_%j.out \
+    $REPO/scripts/carc_batch.sh group $MAIN $A ~/rv_prevref_$part.txt
+done
+# c. Llama: DER++-style and Symmetric-DAPR on all 18 cells (one job per seed, 12 runs each)
+for s in 0 1 2; do
+  for o in 1 2 3 4 5 6; do echo "$o $s der_pp_weak,dapr_sym_weak"; done > ~/rv_llama_s$s.txt
+  $SB --job-name=rv-llama-s$s --time=24:00:00 --account=$TA --output=$L/logs/%x_%j.out \
+    $REPO/scripts/carc_batch.sh group $LP $L ~/rv_llama_s$s.txt
+done
+# d. 7B joint training on all five behaviors, seeds 0-2 (3 jobs; a finished seed is skipped)
+for s in 0 1 2; do
+  python scripts/submit_second_model_carc.py joint --protocol $Q7 --output-dir $Q --seed $s \
+    --time 08:00:00 --account $TA
+done
+```
+
+**Wave 1, evaluation** (independent of the training above; 7 jobs):
+```bash
+# e. 1.5B generation for DER++-style and Symmetric-DAPR (final for all 30 cells; post-stage for the judge)
+$E generate --output-dir $A --account $EA --time 08:00:00 --confirm-final-evaluation \
+  --run-dir $R/v2_o[1-6]_{der_pp_weak,dapr_sym_weak}_s[0-4]
+$E generate --output-dir $A --account $EA --checkpoint post_stage --behavior helpful --max-prompts 150 \
+  --confirm-final-evaluation --run-dir $R/v2_o[15]_{der_pp_weak,dapr_sym_weak}_s[2-4]
+$E generate --output-dir $A --account $EA --checkpoint post_stage --behavior quality --max-prompts 150 \
+  --confirm-final-evaluation --run-dir $R/v2_o[34]_{der_pp_weak,dapr_sym_weak}_s[2-4]
+# f. Llama post-stage generation for the judge (the four replay methods that exist now)
+$E generate --output-dir $L --account $EA --protocol $LP --checkpoint post_stage --behavior helpful \
+  --max-prompts 150 --confirm-final-evaluation --run-dir $LR/v2_o[15]_{random,mfr,lowest_margin,dapr_weak}_s[0-2]
+$E generate --output-dir $L --account $EA --protocol $LP --checkpoint post_stage --behavior quality \
+  --max-prompts 150 --confirm-final-evaluation --run-dir $LR/v2_o[34]_{random,mfr,lowest_margin,dapr_weak}_s[0-2]
+# g. 7B sampled decoding (temperature 0.7, seed 0) -> generation/final_eval_t0.7_s0/
+$E generate --output-dir $Q --account $EA --protocol $Q7 --time 24:00:00 --temperature 0.7 \
+  --confirm-final-evaluation \
+  --run-dir $QR/v3_o[1-3]_{none,random,lowest_margin,dapr_weak,der_pp_weak,dapr_sym_weak}_s[0-2]
+# h. anchor-direction analysis (no training)
+$E anchor-direction --output-dir $A --account $EA --time 08:00:00 \
+  --summary $A/analysis/anchor_direction_all.csv \
+  --run-dir $R/v2_o[1-6]_{dapr_weak,der_pp_weak,dapr_sym_weak}_s[0-4] $R/v2_o[1-4]_{dapr,der_pp,dapr_sym}_s[01]
+```
+
+**Wave 2, grading** (WAIT for e, f, g; 10 jobs):
+```bash
+# 1.5B
+$E safety --output-dir $A --account $EA --run-dir $R/v2_o[1-6]_{der_pp_weak,dapr_sym_weak}_s[0-4]
+$E ifeval --output-dir $A --account $EA --confirm-final-evaluation \
+  --run-dir $R/v2_o[1-6]_{der_pp_weak,dapr_sym_weak}_s[0-4]
+$E judge --output-dir $A --account $EA --behaviors helpful --within-run $R/v2_o[15]_{der_pp_weak,dapr_sym_weak}_s[2-4]
+$E judge --output-dir $A --account $EA --behaviors quality --within-run $R/v2_o[34]_{der_pp_weak,dapr_sym_weak}_s[2-4]
+$E judge --output-dir $A --account $EA \
+  --candidate-run $R/v2_o[1-6]_dapr_weak_s[2-4] $R/v2_o[1-6]_dapr_weak_s[2-4] \
+  --baseline-run $R/v2_o[1-6]_der_pp_weak_s[2-4] $R/v2_o[1-6]_dapr_sym_weak_s[2-4]
+# Llama
+$E judge --output-dir $L --account $EA --behaviors helpful --within-run $LR/v2_o[15]_{random,mfr,lowest_margin,dapr_weak}_s[0-2]
+$E judge --output-dir $L --account $EA --behaviors quality --within-run $LR/v2_o[34]_{random,mfr,lowest_margin,dapr_weak}_s[0-2]
+$E judge --output-dir $L --account $EA --candidate-run $LR/v2_o[1-6]_dapr_weak_s[0-2] --baseline-run $LR/v2_o[1-6]_lowest_margin_s[0-2]
+# 7B sampled
+S=final_eval_t0.7_s0
+$E safety --output-dir $Q --account $EA --generation-subdir $S \
+  --run-dir $QR/v3_o[1-3]_{none,random,lowest_margin,dapr_weak,der_pp_weak,dapr_sym_weak}_s[0-2]
+$E judge --output-dir $Q --account $EA --generation-subdir $S \
+  --candidate-run $(for b in none random lowest_margin der_pp_weak dapr_sym_weak; do echo $QR/v3_o[1-3]_dapr_weak_s[0-2]; done) \
+  --baseline-run $(for b in none random lowest_margin der_pp_weak dapr_sym_weak; do echo $QR/v3_o[1-3]_${b}_s[0-2]; done)
+```
+
+**Wave 3, locked tests** (WAIT for the matching training job; 4 jobs):
+```bash
+for o in 1 2 3 4; do for s in 0 1; do for m in ${DEV//,/ }; do echo $R/v2_o${o}_${m}_s$s; done; done; done > ~/rv_locked_dev.txt
+for s in 0 1 2 3 4; do for o in 1 2 3 4 5 6; do echo $R/v2_o${o}_lm_prevref_s$s; done; done > ~/rv_locked_prevref.txt
+for s in 0 1 2; do for o in 1 2 3 4 5 6; do for m in der_pp_weak dapr_sym_weak; do echo $LR/v2_o${o}_${m}_s$s; done; done; done > ~/rv_locked_llama.txt
+for s in 0 1 2; do echo $Q/joint_runs/v3_joint_s$s; done > ~/rv_locked_joint7b.txt
+$SB --job-name=rv-locked-dev --time=12:00:00 --account=$EA --output=$A/logs/%x_%j.out $REPO/scripts/carc_batch.sh locked $MAIN $A ~/rv_locked_dev.txt
+$SB --job-name=rv-locked-prevref --time=06:00:00 --account=$EA --output=$A/logs/%x_%j.out $REPO/scripts/carc_batch.sh locked $MAIN $A ~/rv_locked_prevref.txt
+$SB --job-name=rv-locked-llama --time=10:00:00 --account=$EA --output=$L/logs/%x_%j.out $REPO/scripts/carc_batch.sh locked $LP $L ~/rv_locked_llama.txt
+$SB --job-name=rv-locked-joint7b --time=04:00:00 --account=$EA --output=$Q/logs/%x_%j.out $REPO/scripts/carc_batch.sh locked $Q7 $Q ~/rv_locked_joint7b.txt
+```
+
+**Wave 4** (after a and c): the SFT strength is picked from the dev validation results by DAPR's
+rule, then that method runs on the other 22 cells with the locked test; Llama DER++-style and
+Symmetric-DAPR get the same generation, WildGuard, IFEval and judge steps as e and Wave 2.

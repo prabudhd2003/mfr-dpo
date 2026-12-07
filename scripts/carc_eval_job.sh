@@ -78,6 +78,9 @@ case "$ACTION" in
   gradient-conflict)
     "$PYTHON_BIN" -u scripts/gradient_conflict.py "$@"
     ;;
+  anchor-direction)
+    "$PYTHON_BIN" -u scripts/anchor_direction_analysis.py "$@"
+    ;;
   locked-test)
     "$PYTHON_BIN" -u scripts/final_test.py "$@" --confirm-final-evaluation
     ;;

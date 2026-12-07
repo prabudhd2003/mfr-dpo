@@ -39,10 +39,14 @@ def main():
                         help="With --checkpoint post_stage: the behavior folder to grade (safe)")
     parser.add_argument("--smoke", action="store_true", help="Grade generation/smoke/ (testing only)")
     parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--generation-subdir",
+                        help="Grade generation/<this>/ instead (e.g. final_eval_t0.7_s0, sampling check)")
     args = parser.parse_args()
 
     behavior = args.behavior if args.checkpoint == "post_stage" else None
     subdir = "smoke" if args.smoke else generation_subdir(args.checkpoint, behavior)
+    if args.generation_subdir:
+        subdir = args.generation_subdir
     jobs = []
     for run in args.run_dir:
         run_dir = Path(run).expanduser().resolve()

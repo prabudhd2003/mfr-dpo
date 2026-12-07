@@ -161,6 +161,37 @@ Added after all results above, in response to reviewer questions. No tests; repo
   Helpful retention is expected to fall for every method that learns the reversal.
 - Overhead (time, anchor storage, buffer re-scoring) is reported from existing run logs.
 
+## Amendment, 2026-12-07 (paper review ablations; descriptive)
+Added after all results above, to answer questions a reviewer is likely to ask. No new tests; every
+result is reported descriptively with the number of cells each method wins. Development runs are
+orders 1–4 × seeds 0–1 (8 cells) and are scored on validation and on the locked test.
+- **Two-way anchors at more strengths** (`der_pp_lambda_0p003/0p03`, `dapr_sym_lambda_0p003/0p03`,
+  8 dev cells): completes the strength curve (0.003, 0.01, 0.03, 0.1) for both two-way anchors.
+- **Which half of the anchor matters** (`dapr_chosen_only`, `dapr_rejected_only`, 8 dev cells):
+  DAPR's one-sided anchor on one answer only, λ 0.01.
+- **Squared instead of Huber** (`dapr_l2`, 8 dev cells): the same one-sided anchor with an uncapped
+  squared penalty, λ 0.01.
+- **Replay + SFT on chosen** (`lm_sft_1p0`, `lm_sft_0p1`): lowest-margin replay plus a
+  length-normalized NLL on the chosen answer of each replayed pair (RPO-style), no anchor. Both
+  strengths on the 8 dev cells; the strength is picked by DAPR's development rule (drop settings
+  more than 2 points below Random on the newest task, then highest final average) and then run on
+  the remaining 22 cells of the 30-cell grid, with the locked test.
+- **Previous-stage reference** (`lm_prevref`, 30 cells): lowest-margin replay and plain DPO, but the
+  DPO reference while training each stage is the model at the start of that stage instead of the
+  frozen base. Evaluation and buffer scoring keep the frozen base as reference, so the reported
+  margins are comparable with every other method.
+- **Llama-3.2-3B:** DER++-style and Symmetric-DAPR (λ 0.01) on all 18 cells, with the locked test,
+  generation evaluation and the reward judge; the reward judge also for the five existing methods.
+- **Qwen2.5-7B joint training** on all five behaviors, seeds 0–2 (was seed 0 only), locked test.
+- **Generation:** DER++-style and Symmetric-DAPR on Qwen2.5-1.5B (WildGuard, IFEval, judge).
+- **Sampled decoding at 7B:** final checkpoints of none, random, lowest margin, DAPR, DER++-style
+  and Symmetric-DAPR re-generated with temperature 0.7 (top-p 1.0, seed 0), graded by WildGuard and
+  judged head to head. Greedy results stay the primary generation results.
+- **Anchor-direction analysis** (`scripts/anchor_direction_analysis.py`, no training): for each
+  anchored run, the share of replayed-pair token movement toward forgetting versus in a useful
+  direction at the end of training, and the share of a two-way penalty that would fall on useful
+  movement.
+
 ## Not changed
 - **Main-study runs and results.** The code changes add methods and support for more than three
   tasks. Every completed run's settings, Stage-1 fingerprint and results are unchanged.

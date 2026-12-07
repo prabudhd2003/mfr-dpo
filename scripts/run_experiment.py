@@ -61,6 +61,17 @@ DAPR_RULES = {
     "dapr_weak_buf1000": "lowest_margin_weak_directional_peak_token_anchor_v1",
     "dapr_random": "random_directional_peak_token_anchor_v1",
     "dapr_base": "lowest_margin_directional_frozen_base_token_anchor_v1",
+    # Review ablations (docs/EXTENSION.md amendment 2026-12-07)
+    "der_pp_lambda_0p003": "random_symmetric_peak_token_anchor_v1",
+    "der_pp_lambda_0p03": "random_symmetric_peak_token_anchor_v1",
+    "dapr_sym_lambda_0p003": "lowest_margin_symmetric_peak_token_anchor_v1",
+    "dapr_sym_lambda_0p03": "lowest_margin_symmetric_peak_token_anchor_v1",
+    "dapr_chosen_only": "lowest_margin_directional_peak_token_anchor_chosen_only_v1",
+    "dapr_rejected_only": "lowest_margin_directional_peak_token_anchor_rejected_only_v1",
+    "dapr_l2": "lowest_margin_directional_peak_token_anchor_squared_v1",
+    "lm_sft_1p0": "lowest_margin_replay_chosen_nll_mean_per_token_v1",
+    "lm_sft_0p1": "lowest_margin_replay_chosen_nll_mean_per_token_v1",
+    "lm_prevref": "lowest_margin_replay_dpo_reference_start_of_stage_v1",
 }
 
 
@@ -379,6 +390,9 @@ def main():
         print(f"\nStage {stage}/{n_stages}: training on {dataset}", flush=True)
         stage_dir = run_dir / f"stage{stage}_{dataset}"
         stage_dir.mkdir(parents=True, exist_ok=True)
+        # lm_prevref: the DPO reference for this stage is the model as it is right now.
+        reference_state = (mfr_dpo.snapshot_lora_state(model)
+                           if args.method in mfr_dpo.PREV_REFERENCE_METHODS else None)
         history, replay_log = mfr_dpo.train_stage_replay(
             model, tokenizer, splits[dataset]["train"], buffer=buffer, method=args.method,
             beta=protocol["beta"], lr=protocol["learning_rate"],
@@ -394,6 +408,7 @@ def main():
             huber_delta=protocol["dapr_huber_delta"],
             mir_lookahead_steps=protocol["mir_lookahead_steps"],
             ewc_states=ewc_states, ewc_coefficient=ewc_coefficient,
+            reference_state=reference_state,
         )
         model.save_pretrained(stage_dir)
         print(f"Stage {stage}/{n_stages} training saved; scoring validation sets...", flush=True)

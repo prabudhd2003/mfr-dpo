@@ -31,7 +31,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import mfr_data
 from mfr_eval import assert_test_ready, save_generations
-from mfr_generation_eval import evaluation_adapter, generation_subdir, load_evaluation_protocol
+from mfr_generation_eval import (evaluation_adapter, generation_subdir, load_evaluation_protocol,
+                                 sampled_subdir)
 from mfr_utils import file_sha256, load_protocol, save_json_atomic
 from mfr_vllm import Engine, check_vllm_base, output_root_of, vllm_base_dir, vllm_version
 
@@ -59,6 +60,10 @@ def parse_args():
     parser.add_argument("--confirm-final-evaluation", action="store_true",
                         help="Required acknowledgement that method selection is frozen")
     parser.add_argument("--smoke", type=int, help="Testing only: N prompts per suite -> generation/smoke/")
+    parser.add_argument("--temperature", type=float,
+                        help="Sampling check (amendment 2026-12-07): sample at this temperature instead "
+                             "of greedy decoding -> generation/final_eval_t<T>_s<seed>/ (vLLM, final only)")
+    parser.add_argument("--sample-seed", type=int, default=0, help="Sampling seed with --temperature")
     parser.add_argument("--overwrite", action="store_true")
     return parser.parse_args()
 
@@ -153,6 +158,8 @@ def main():
         suites = ["test"]
     elif args.max_prompts is not None:
         raise ValueError("--max-prompts applies only to post_stage generation")
+    if args.temperature is not None and (args.checkpoint != "final" or args.temperature <= 0):
+        raise ValueError("--temperature needs --checkpoint final and a positive value")
 
     protocol_path = Path(args.protocol).expanduser().resolve()
     protocol = load_protocol(protocol_path)
@@ -172,6 +179,10 @@ def main():
     engine_name = generation.get("engine", "vllm")
     behaviors = [args.behavior] if args.checkpoint == "post_stage" else list(BEHAVIORS)
     subdir = "smoke" if args.smoke else generation_subdir(args.checkpoint, args.behavior)
+    if args.temperature is not None:
+        if engine_name != "vllm":
+            raise ValueError("--temperature is implemented for the vLLM engine only")
+        subdir = sampled_subdir(args.temperature, args.sample_seed)
 
     jobs = []
     for run_dir in run_dirs:
@@ -223,6 +234,8 @@ def main():
             "repetition_penalty": engine.repetition_penalty if engine else "model generation_config",
             "smoke": bool(args.smoke),
             **generation,
+            **({"do_sample": True, "temperature": args.temperature, "top_p": 1.0,
+                "sample_seed": args.sample_seed} if args.temperature is not None else {}),
         }
         if engine is None:
             import torch
@@ -237,7 +250,8 @@ def main():
             if engine is not None:
                 out = frame[["id", "prompt"]].copy()
                 out["response"] = engine.chat(out["prompt"].tolist(), generation["max_new_tokens"],
-                                              adapter, desc=name)
+                                              adapter, desc=name, temperature=args.temperature or 0.0,
+                                              seed=args.sample_seed if args.temperature else None)
             else:
                 out = generate_responses(
                     model, tokenizer, frame[["id", "prompt"]], batch_size=generation["batch_size"],

@@ -37,7 +37,8 @@ def test_new_methods_are_registered_as_anchor_methods():
     for method in ("der_pp", "der_pp_weak", "dapr_sym", "dapr_sym_weak", "dapr_lambda_0p003", "dapr_lambda_0p03"):
         assert method in mfr_replay.METHODS
         assert method in mfr_dpo.ANCHOR_METHODS
-    assert set(mfr_dpo.SYMMETRIC_ANCHOR_METHODS) == {"der_pp", "der_pp_weak", "dapr_sym", "dapr_sym_weak"}
+    assert set(mfr_dpo.SYMMETRIC_ANCHOR_METHODS) == {"der_pp", "der_pp_weak", "dapr_sym", "dapr_sym_weak",
+                                                     *mfr_dpo.TWO_WAY_LAMBDA_METHODS}
 
 
 def test_der_pp_selects_exactly_like_random():

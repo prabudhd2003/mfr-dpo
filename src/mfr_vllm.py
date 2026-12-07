@@ -80,23 +80,28 @@ class Engine:
         lora_id = self._lora_ids.setdefault(key, len(self._lora_ids) + 1)
         return LoRARequest(f"adapter{lora_id}", lora_id, key)
 
-    def generate(self, raw_prompts, max_new_tokens, adapter=None, desc=None):
-        """Greedy completions for fully rendered prompts (special tokens already in the text)."""
+    def generate(self, raw_prompts, max_new_tokens, adapter=None, desc=None, temperature=0.0, seed=None):
+        """Completions for fully rendered prompts (special tokens already in the text).
+
+        Greedy by default. temperature > 0 samples (top_p 1.0) with a fixed seed: the
+        sampled-decoding check (amendment 2026-12-07).
+        """
         from vllm import SamplingParams
         inputs = [{"prompt_token_ids": self.tokenizer(p, add_special_tokens=False)["input_ids"]}
                   for p in raw_prompts]
-        params = SamplingParams(temperature=0.0, max_tokens=int(max_new_tokens),
-                                repetition_penalty=self.repetition_penalty)
+        extra = {"top_p": 1.0, "seed": int(seed)} if temperature and seed is not None else {}
+        params = SamplingParams(temperature=float(temperature), max_tokens=int(max_new_tokens),
+                                repetition_penalty=self.repetition_penalty, **extra)
         if desc:
             print(f"{desc}: {len(inputs)} prompts", flush=True)
         outputs = self.llm.generate(inputs, params, lora_request=self.lora(adapter), use_tqdm=True)
         return [output.outputs[0].text.strip() for output in outputs]
 
-    def chat(self, prompts, max_new_tokens, adapter=None, desc=None):
+    def chat(self, prompts, max_new_tokens, adapter=None, desc=None, temperature=0.0, seed=None):
         """Policy generation: the same chat rendering as training (mfr_dpo.chat_prompt)."""
         from mfr_dpo import chat_prompt
         rendered = [chat_prompt(self.tokenizer, p) for p in prompts]
-        return self.generate(rendered, max_new_tokens, adapter, desc)
+        return self.generate(rendered, max_new_tokens, adapter, desc, temperature, seed)
 
 
 def evaluator(config, seed=544):

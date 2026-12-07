@@ -33,6 +33,11 @@ The methods differ in which stored pairs fill the replay slots of each training 
     random_buf250/1000, dapr_weak_buf250/1000  Random / DAPR with a 250- or 1,000-pair buffer
     dapr_random     DAPR's one-sided peak anchor with random replay selection
     dapr_base       DAPR with its anchor set to the frozen base model instead of the peak
+    der_pp_lambda_*, dapr_sym_lambda_*     the two-way anchors at strength 0.003 or 0.03
+    dapr_chosen_only, dapr_rejected_only    DAPR's one-sided anchor on one answer only
+    dapr_l2         DAPR with a squared (uncapped) penalty instead of Huber
+    lm_sft_1p0, lm_sft_0p1                  lowest-margin replay plus NLL on replayed chosen answers
+    lm_prevref      lowest-margin replay; training reference = the model at the start of the stage
 
 Everything here is CPU-only and fully seeded: which pairs enter the buffer depends on the run seed
 and the dataset, never on the method, so every method stores exactly the same candidate pairs.
@@ -50,6 +55,13 @@ METHODS = (
     "der_pp", "der_pp_weak", "dapr_sym", "dapr_sym_weak", "dapr_lambda_0p003", "dapr_lambda_0p03",
     "random_old1", "random_old4", "random_buf250", "random_buf1000", "dapr_weak_old1", "dapr_weak_old4", "dapr_weak_buf250", "dapr_weak_buf1000",
     "dapr_random", "dapr_base",
+    "der_pp_lambda_0p003", "der_pp_lambda_0p03", "dapr_sym_lambda_0p003", "dapr_sym_lambda_0p03",
+    "dapr_chosen_only", "dapr_rejected_only", "dapr_l2", "lm_sft_1p0", "lm_sft_0p1", "lm_prevref",
+)
+# Review ablations (amendment 2026-12-07) that use lowest-margin selection.
+REVIEW_LOWEST_MARGIN_METHODS = (
+    "dapr_sym_lambda_0p003", "dapr_sym_lambda_0p03", "dapr_chosen_only", "dapr_rejected_only",
+    "dapr_l2", "lm_sft_1p0", "lm_sft_0p1", "lm_prevref",
 )
 REGULARIZATION_METHODS = ("ewc_100", "ewc_1000", "ewc_10000")
 REFRESH_METHODS = (
@@ -57,16 +69,19 @@ REFRESH_METHODS = (
     "dapr_c", "mir_dpo", "copr_adapted", "mfr_balanced", "mfr_at_risk",
     "dapr_sym", "dapr_sym_weak", "dapr_lambda_0p003", "dapr_lambda_0p03",
     "dapr_weak_old1", "dapr_weak_old4", "dapr_weak_buf250", "dapr_weak_buf1000", "dapr_base",
+    *REVIEW_LOWEST_MARGIN_METHODS,
 )
 # Same uniform selection as random; same lowest-current-margin selection as lowest_margin.
 RANDOM_SELECTION_METHODS = (
     "random", "random_high", "der_pp", "der_pp_weak",
     "random_old1", "random_old4", "random_buf250", "random_buf1000", "dapr_random",
+    "der_pp_lambda_0p003", "der_pp_lambda_0p03",
 )
 LOWEST_MARGIN_SELECTION_METHODS = (
     "lowest_margin", "dapr", "dapr_weak", "dapr_gated", "dapr_c", "copr_adapted",
     "dapr_sym", "dapr_sym_weak", "dapr_lambda_0p003", "dapr_lambda_0p03",
     "dapr_weak_old1", "dapr_weak_old4", "dapr_weak_buf250", "dapr_weak_buf1000", "dapr_base",
+    *REVIEW_LOWEST_MARGIN_METHODS,
 )
 FORECAST_COLUMNS = [
     "previous_margin", "margin_velocity",

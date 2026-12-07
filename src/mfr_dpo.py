@@ -22,7 +22,13 @@ MODEL_NAME = "Qwen/Qwen2.5-1.5B-Instruct"
 # token log-probabilities away from their stored peak values (DER++-style). der_pp* use random
 # replay selection; dapr_sym* use DAPR's lowest-margin selection, so they differ from DAPR only in
 # the anchor's direction. dapr_lambda_* are DAPR with other anchor strengths (sensitivity).
-SYMMETRIC_ANCHOR_METHODS = ("der_pp", "der_pp_weak", "dapr_sym", "dapr_sym_weak")
+# Review ablations (docs/EXTENSION.md amendment 2026-12-07): the two-way anchors at the other two
+# strengths of DAPR's sensitivity curve (der_pp_lambda_* random selection, dapr_sym_lambda_*
+# lowest-margin selection).
+TWO_WAY_LAMBDA_METHODS = (
+    "der_pp_lambda_0p003", "der_pp_lambda_0p03", "dapr_sym_lambda_0p003", "dapr_sym_lambda_0p03",
+)
+SYMMETRIC_ANCHOR_METHODS = ("der_pp", "der_pp_weak", "dapr_sym", "dapr_sym_weak", *TWO_WAY_LAMBDA_METHODS)
 DAPR_LAMBDA_METHODS = ("dapr_lambda_0p003", "dapr_lambda_0p03")
 # Budget sensitivity (D3): DAPR-weak with another replay count or buffer size; same anchor.
 DAPR_BUDGET_METHODS = ("dapr_weak_old1", "dapr_weak_old4", "dapr_weak_buf250", "dapr_weak_buf1000")
@@ -31,10 +37,26 @@ DAPR_BUDGET_METHODS = ("dapr_weak_old1", "dapr_weak_old4", "dapr_weak_buf250", "
 # log-probabilities instead of the pair's learned peak (a DPO-Positive-style target).
 BASE_ANCHOR_METHODS = ("dapr_base",)
 FEEDBACK_ANCHOR_METHODS = ("dapr_random", *BASE_ANCHOR_METHODS)
+# Review ablations (amendment 2026-12-07). All use DAPR's lowest-margin selection.
+#   dapr_chosen_only / dapr_rejected_only: DAPR's one-sided anchor on one answer only.
+#   dapr_l2: DAPR with a squared penalty instead of Huber (no cap on large drops).
+#   lm_sft_*: replay plus a length-normalized NLL (SFT) term on the CHOSEN answer of replayed
+#             pairs, no anchor (an RPO-style likelihood regularizer), strength 1.0 or 0.1.
+CHOSEN_ONLY_METHODS = ("dapr_chosen_only",)
+REJECTED_ONLY_METHODS = ("dapr_rejected_only",)
+L2_ANCHOR_METHODS = ("dapr_l2",)
+REPLAY_SFT_METHODS = ("lm_sft_1p0", "lm_sft_0p1")
+REVIEW_ANCHOR_METHODS = (*CHOSEN_ONLY_METHODS, *REJECTED_ONLY_METHODS, *L2_ANCHOR_METHODS,
+                         *REPLAY_SFT_METHODS)
+# lm_prevref: lowest-margin replay with plain DPO, but the DPO reference during training of each
+# stage is the model at the START of that stage (the previous stage's checkpoint) instead of the
+# frozen base model. Evaluation and buffer scoring keep the frozen base as reference, so its
+# reported margins are on the same scale as every other method.
+PREV_REFERENCE_METHODS = ("lm_prevref",)
 ANCHOR_METHODS = (
     "dapr", "dapr_weak", "dapr_gated", "dapr_c", "copr_adapted",
     *SYMMETRIC_ANCHOR_METHODS, *DAPR_LAMBDA_METHODS, *DAPR_BUDGET_METHODS,
-    *FEEDBACK_ANCHOR_METHODS,
+    *FEEDBACK_ANCHOR_METHODS, *REVIEW_ANCHOR_METHODS,
 )
 EWC_METHODS = ("ewc_100", "ewc_1000", "ewc_10000")
 # Diagnostics that describe the anchors actually applied. They are averaged over anchored
@@ -245,6 +267,16 @@ def _anchor_regularizer(method, policy, token_logp, seq_index, batch, anchors, h
             shifts.append(0.0)
             continue
 
+        if method in REPLAY_SFT_METHODS:
+            # Mean negative log-likelihood per chosen-answer token (length-normalized, as in RPO).
+            # The stored anchors are not used; the length check above still guards alignment.
+            penalties.append(-current_chosen.mean())
+            chosen_rates.append(0.0)
+            rejected_rates.append(0.0)
+            cap_rates.append(0.0)
+            shifts.append(0.0)
+            continue
+
         chosen_delta = current_chosen - anchor_chosen
         rejected_delta = current_rejected - anchor_rejected
         if method in SYMMETRIC_ANCHOR_METHODS:
@@ -265,9 +297,17 @@ def _anchor_regularizer(method, policy, token_logp, seq_index, batch, anchors, h
             common_shift = policy.new_zeros(())
         chosen_violation = F.relu(common_shift - chosen_delta)
         rejected_violation = F.relu(rejected_delta - common_shift)
+        if method in REJECTED_ONLY_METHODS:
+            chosen_violation = chosen_violation * 0.0
+        if method in CHOSEN_ONLY_METHODS:
+            rejected_violation = rejected_violation * 0.0
         violations = torch.cat([chosen_violation, rejected_violation])
-        penalties.append(_huber(chosen_violation, huber_delta).sum()
-                         + _huber(rejected_violation, huber_delta).sum())
+        if method in L2_ANCHOR_METHODS:
+            penalties.append(0.5 * chosen_violation.square().sum()
+                             + 0.5 * rejected_violation.square().sum())
+        else:
+            penalties.append(_huber(chosen_violation, huber_delta).sum()
+                             + _huber(rejected_violation, huber_delta).sum())
         chosen_rates.append((chosen_violation > 0).float().mean().item())
         rejected_rates.append((rejected_violation > 0).float().mean().item())
         cap_rates.append((violations > huber_delta).float().mean().item())
@@ -319,12 +359,50 @@ def _ewc_regularizer(model, ewc_states):
     return penalty
 
 
+def snapshot_lora_state(model):
+    """Copy the trainable LoRA weights: the start-of-stage reference for lm_prevref."""
+    return [parameter.detach().clone() for parameter in model.parameters() if parameter.requires_grad]
+
+
+@torch.no_grad()
+def snapshot_reference_logprobs(model, batch, reference_state):
+    """Summed response log-probabilities under the snapshot weights, in evaluation mode.
+
+    The current trainable weights are swapped out, the snapshot is swapped in, one no-gradient
+    forward pass is made with dropout off, and the current weights are put back. It must run
+    before the policy forward pass so no autograd graph ever sees the swapped weights.
+    """
+    params = [parameter for parameter in model.parameters() if parameter.requires_grad]
+    if len(params) != len(reference_state):
+        raise ValueError("reference snapshot does not match the model's trainable parameters")
+    saved = [parameter.detach().clone() for parameter in params]
+    was_training = model.training
+    try:
+        for parameter, value in zip(params, reference_state):
+            parameter.data.copy_(value)
+        model.eval()
+        reference, _ = response_logprobs(model, batch)
+    finally:
+        for parameter, value in zip(params, saved):
+            parameter.data.copy_(value)
+        model.train(was_training)
+    return reference.detach()
+
+
 def dpo_loss(model, batch, beta, reference_cache=None, method="none", anchors=None,
              anchor_strength=0.1, huber_delta=1.0, ewc_states=None,
-             ewc_coefficient=0.0, return_diagnostics=False):
-    """Summed-log-probability DPO with optional replay anchoring or LoRA-EWC."""
+             ewc_coefficient=0.0, return_diagnostics=False, reference_state=None):
+    """Summed-log-probability DPO with optional replay anchoring or LoRA-EWC.
+
+    reference_state (lm_prevref): DPO reference = snapshot weights instead of the frozen base.
+    """
     n = batch["n_pairs"]
-    if method in ANCHOR_METHODS:
+    if reference_state is not None:
+        snapshot_reference = snapshot_reference_logprobs(model, batch, reference_state)
+        policy, _ = response_logprobs(model, batch)
+        ratio = policy - snapshot_reference
+        policy = token_logp = seq_index = None
+    elif method in ANCHOR_METHODS:
         token_logp, seq_index, lengths = response_token_logprobs(model, batch)
         policy = torch.zeros(
             batch["input_ids"].shape[0], device=token_logp.device, dtype=token_logp.dtype
@@ -340,7 +418,7 @@ def dpo_loss(model, batch, beta, reference_cache=None, method="none", anchors=No
         policy = token_logp = seq_index = None
     logits = beta * (ratio[:n] - ratio[n:])
     base_loss = -F.logsigmoid(logits).mean()
-    if method in ANCHOR_METHODS:
+    if method in ANCHOR_METHODS and reference_state is None:
         regularizer, diagnostics = _anchor_regularizer(
             method, policy, token_logp, seq_index, batch, anchors, huber_delta
         )
@@ -642,7 +720,7 @@ def summarize(scores):
 def _train_microbatches(model, tokenizer, pairs, optimizer, params, beta, micro_batch, max_tokens,
                         reference_cache=None, method="none", anchors=None,
                         anchor_strength=0.1, huber_delta=1.0, ewc_states=None,
-                        ewc_coefficient=0.0):
+                        ewc_coefficient=0.0, reference_state=None):
     optimizer.zero_grad()
     step_loss, step_acc = 0.0, 0.0
     step_diagnostics = {
@@ -683,6 +761,7 @@ def _train_microbatches(model, tokenizer, pairs, optimizer, params, beta, micro_
             anchors=anchors, anchor_strength=effective_anchor_strength, huber_delta=huber_delta,
             ewc_states=ewc_states, ewc_coefficient=ewc_coefficient,
             return_diagnostics=True,
+            **({"reference_state": reference_state} if reference_state is not None else {}),
         )
         if len(result) == 2:  # CPU bookkeeping tests replace dpo_loss with a two-value stand-in.
             loss, accuracy = result
@@ -816,8 +895,12 @@ def train_stage_replay(model, tokenizer, df, buffer=None, method="none", beta=0.
                        desc="training", progress_path=None, save_every=25, reference_cache=None,
                        fmcr_velocity_decay=0.5, fmcr_forecast_horizon=1.0,
                        anchors=None, anchor_strength=0.1, huber_delta=1.0,
-                       mir_lookahead_steps=1, ewc_states=None, ewc_coefficient=0.0):
-    """Train once over new data with auditable replay; default batches are exactly 90/10 new/old."""
+                       mir_lookahead_steps=1, ewc_states=None, ewc_coefficient=0.0,
+                       reference_state=None):
+    """Train once over new data with auditable replay; default batches are exactly 90/10 new/old.
+
+    reference_state: trainable-weight snapshot used as the DPO reference (lm_prevref only).
+    """
     import mfr_replay
     from mfr_utils import seed_everything
 
@@ -991,6 +1074,7 @@ def train_stage_replay(model, tokenizer, df, buffer=None, method="none", beta=0.
             reference_cache, method=method, anchors=anchors,
             anchor_strength=anchor_strength, huber_delta=huber_delta,
             ewc_states=ewc_states, ewc_coefficient=ewc_coefficient,
+            reference_state=reference_state,
         )
         scheduler.step()
         previous_examples = history[-1]["examples_seen"] if history else 0

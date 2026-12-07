@@ -22,7 +22,7 @@
   "secondary_methods": ["lowest_margin", "der_pp", "der_pp_weak", "dapr_sym_weak", "dapr"],
   "seeds": [0, 1, 2],
   "transfer_methods": ["none", "random", "lowest_margin", "dapr_weak", "der_pp", "der_pp_weak", "dapr_sym_weak", "dapr"],
-  "joint_seeds": [0],
+  "joint_seeds": [0, 1, 2],
   "train_pairs": 2000,
   "val_pairs": 200,
   "test_pairs": 300,

@@ -55,7 +55,8 @@ def load_behavior(run_dir, behavior, subdir="final_eval"):
     return frame, path
 
 
-def plan_comparison(candidate_run, baseline_run, within, behaviors, output_dir, overwrite):
+def plan_comparison(candidate_run, baseline_run, within, behaviors, output_dir, overwrite,
+                    final_subdir="final_eval"):
     assert_test_ready(candidate_run)
     assert_test_ready(baseline_run)
     candidate_settings = json.loads((candidate_run / "settings.json").read_text(encoding="utf-8"))
@@ -66,7 +67,7 @@ def plan_comparison(candidate_run, baseline_run, within, behaviors, output_dir, 
         raise ValueError(f"{candidate_run.name} vs {baseline_run.name}: pairwise runs must use the "
                          "same order and seed")
     default_dir = (candidate_run / "generation" / "judges" / "final_vs_post_stage" if within else
-                   candidate_run / "generation" / "final_eval" / "judges" /
+                   candidate_run / "generation" / final_subdir / "judges" /
                    f"vs_{slug(baseline_settings['run_name'])}")
     out = Path(output_dir).expanduser().resolve() if output_dir else default_dir
     if (out / "summary.csv").exists() and not overwrite:
@@ -77,6 +78,7 @@ def plan_comparison(candidate_run, baseline_run, within, behaviors, output_dir, 
         "behaviors": behaviors, "output_dir": out,
         "candidate_label": candidate_settings["method"] + ("@final" if within else ""),
         "baseline_label": baseline_settings["method"] + ("@post_stage" if within else ""),
+        "final_subdir": final_subdir,
     }
 
 
@@ -87,10 +89,11 @@ def judge_comparison(job, judge, config, protocol, protocol_path):
     use_reference = bool(config.get("use_reference", False))
     summaries = []
     for behavior in job["behaviors"]:
-        candidate, candidate_path = load_behavior(job["candidate_run"], behavior)
+        final_subdir = job.get("final_subdir", "final_eval")
+        candidate, candidate_path = load_behavior(job["candidate_run"], behavior, final_subdir)
         baseline, baseline_path = load_behavior(
             job["baseline_run"], behavior,
-            generation_subdir("post_stage", behavior) if job["within"] else "final_eval",
+            generation_subdir("post_stage", behavior) if job["within"] else final_subdir,
         )
         paired = candidate[["id", "prompt", "chosen", "response"]].merge(
             baseline[["id", "prompt", "chosen", "response"]], on="id", how="inner",
@@ -175,6 +178,8 @@ def main():
     parser.add_argument("--behaviors", default="helpful,quality")
     parser.add_argument("--output-dir", help="Only with a single comparison")
     parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--generation-subdir", default="final_eval",
+                        help="Final-answer folder to judge (e.g. final_eval_t0.7_s0, sampling check)")
     args = parser.parse_args()
 
     behaviors = [item.strip() for item in args.behaviors.split(",") if item.strip()]
@@ -193,7 +198,8 @@ def main():
     if args.output_dir and len(pairs) != 1:
         raise ValueError("--output-dir works only with one comparison")
     jobs = [job for c, b, within in pairs
-            if (job := plan_comparison(c, b, within, behaviors, args.output_dir, args.overwrite))]
+            if (job := plan_comparison(c, b, within, behaviors, args.output_dir, args.overwrite,
+                                       args.generation_subdir))]
     if not jobs:
         print("Nothing to judge.")
         return

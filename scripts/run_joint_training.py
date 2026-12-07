@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train the offline joint-access DPO reference on all three behaviors at once."""
+"""Train the offline joint-access DPO reference on all of a protocol's behaviors at once."""
 
 from __future__ import annotations
 
@@ -18,10 +18,11 @@ sys.path.insert(0, str(ROOT / "src"))
 import mfr_cache
 import mfr_data
 import mfr_dpo
-from mfr_utils import (file_sha256, load_protocol, mark_run_complete, run_info,
+from mfr_utils import (file_sha256, load_protocol, mark_run_complete, protocol_behaviors, run_info,
                        save_json_atomic, seed_everything, stage_seed)
 
 
+# The original three behaviors, or all five for the 7B extension (set from the protocol in main).
 DATASETS = ("helpful", "safe", "quality")
 
 
@@ -65,6 +66,8 @@ def score_validation(model, tokenizer, splits, stage, trained_on, run_meta, fold
 def main():
     args = parse_args()
     protocol = load_protocol(args.protocol)
+    global DATASETS
+    DATASETS = protocol_behaviors(protocol)
     joint_seeds = protocol["joint_seeds"]
     if args.seed not in joint_seeds:
         raise ValueError(f"joint seed {args.seed} is not configured; choose one of {joint_seeds}")
@@ -179,7 +182,7 @@ def main():
         model, tokenizer, joint_train, beta=protocol["beta"], lr=protocol["learning_rate"],
         pairs_per_step=pairs_per_step, micro_batch=protocol["micro_batch"],
         max_tokens=protocol["max_tokens"], seed=training_seed,
-        desc=f"joint seed {args.seed}: helpful + safe + quality",
+        desc=f"joint seed {args.seed}: {' + '.join(DATASETS)}",
         reference_cache=reference_cache,
     )
     history.to_csv(joint_dir / "history.csv", index=False)
