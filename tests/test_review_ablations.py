@@ -124,3 +124,29 @@ loss.backward()
 assert all(p.grad is not None for p in model.parameters())
 """
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def _run_experiment_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("run_experiment", ROOT / "scripts" / "run_experiment.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_completion_does_not_require_anchors_of_a_borrowed_stage1(tmp_path):
+    """Reversal runs: two stages, Stage 1 borrowed from `none` -> no Stage-1 anchor file exists."""
+    run_experiment = _run_experiment_module()
+    names = lambda files: {str(p.relative_to(tmp_path)) for p in files}
+    two = names(run_experiment.completion_files(tmp_path, ["helpful", "helpfulrev"], "dapr_weak", True, False))
+    assert "stage1_helpful/preference_anchors.npz" not in two
+    assert "stage2_helpfulrev/history.csv" in two
+    # The three-stage main study keeps requiring the anchors saved after Stage 2, as before.
+    three = names(run_experiment.completion_files(tmp_path, ["helpful", "safe", "quality"], "dapr_weak", True, False))
+    assert "stage2_safe/preference_anchors.npz" in three
+    assert not any(name.startswith("stage1_") for name in three)
+    # A run that trains its own Stage 1 still requires the Stage-1 anchors.
+    own = names(run_experiment.completion_files(tmp_path, ["helpful", "helpfulrev"], "dapr_weak", False, False))
+    assert "stage1_helpful/preference_anchors.npz" in own
+    plain = names(run_experiment.completion_files(tmp_path, ["helpful", "helpfulrev"], "random", True, False))
+    assert not any(name.endswith(".npz") for name in plain)

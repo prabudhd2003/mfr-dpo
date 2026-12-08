@@ -161,6 +161,15 @@ Added after all results above, in response to reviewer questions. No tests; repo
   Helpful retention is expected to fall for every method that learns the reversal.
 - Overhead (time, anchor storage, buffer re-scoring) is reported from existing run logs.
 
+## Fix, 2026-12-08 (reversed-preference runs; bookkeeping only)
+The DAPR reversal runs trained both stages correctly (about 2 anchored pairs per step, anchor loss
+about 6 to 7 throughout), then failed the final completion check, which required a Stage-1 anchor
+file. A Stage 1 borrowed from the `none` run never has one: its anchors are captured from the
+loaded checkpoint at the start of Stage 2. `run_experiment.completion_files()` no longer requires
+it for a two-stage run with a borrowed Stage 1 (three-stage runs are unchanged), and
+`scripts/complete_run.py` writes COMPLETE.json for the three affected runs without retraining.
+DER++-style and Symmetric-DAPR, which never started because of the failure, are run afterwards.
+
 ## Amendment, 2026-12-07 (paper review ablations; descriptive)
 Added after all results above, to answer questions a reviewer is likely to ask. No new tests; every
 result is reported descriptively with the number of cells each method wins. Development runs are

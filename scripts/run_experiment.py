@@ -164,6 +164,32 @@ def update_buffer(model, tokenizer, buffer, stage, dataset, train_df, stage_dir,
     return buffer
 
 
+def completion_files(run_dir, order, method, borrowed_stage1, rebuild_stage1_buffer):
+    """Files a finished run must have before COMPLETE.json is written.
+
+    Peak anchors and EWC state are saved after each stage this run trains itself. A Stage 1
+    borrowed from the `none` run (--stage1-from) has neither: its anchors are captured from the
+    loaded checkpoint at the start of Stage 2. So in a two-stage run with a borrowed Stage 1
+    (the reversed-preference test) there is no saved Stage-1 anchor file to require.
+    """
+    run_dir = Path(run_dir)
+    n_stages = len(order)
+    expected = [run_dir / "settings.json", run_dir / "results.csv"] + [
+        run_dir / f"stage{stage}_{dataset}" / "history.csv" for stage, dataset in enumerate(order, 1)
+    ]
+    if borrowed_stage1:
+        expected = [path for path in expected if "stage1_" not in str(path)]
+        if rebuild_stage1_buffer:
+            expected.append(run_dir / "stage1_buffer" / "buffer.csv")
+    last_saved = run_dir / f"stage{n_stages - 1}_{order[n_stages - 2]}" if n_stages > 1 else None
+    if last_saved is not None and not (borrowed_stage1 and n_stages == 2):
+        if method in mfr_dpo.ANCHOR_METHODS:
+            expected.append(last_saved / "preference_anchors.npz")
+        if method in mfr_dpo.EWC_METHODS:
+            expected.append(last_saved / "ewc_states.pt")
+    return expected
+
+
 def main():
     args = parse_args()
     protocol = load_protocol(args.protocol)
@@ -438,21 +464,8 @@ def main():
         # the group runner skip directly to a stage whose EWC state does not exist.
         results.to_csv(run_dir / "results.csv", index=False)
 
-    expected = [run_dir / "settings.json", run_dir / "results.csv"] + [
-        run_dir / f"stage{stage}_{dataset}" / "history.csv" for stage, dataset in enumerate(order, 1)
-    ]
-    if args.stage1_from:
-        expected = [path for path in expected if "stage1_" not in str(path)]
-        if rebuild_stage1_buffer:
-            expected.append(run_dir / "stage1_buffer" / "buffer.csv")
-    if args.method in mfr_dpo.ANCHOR_METHODS and n_stages > 1:
-        expected.append(
-            run_dir / f"stage{n_stages - 1}_{order[n_stages - 2]}" / "preference_anchors.npz"
-        )
-    if args.method in mfr_dpo.EWC_METHODS and n_stages > 1:
-        expected.append(
-            run_dir / f"stage{n_stages - 1}_{order[n_stages - 2]}" / "ewc_states.pt"
-        )
+    expected = completion_files(run_dir, order, args.method, bool(args.stage1_from),
+                                rebuild_stage1_buffer)
     mark_run_complete(run_dir, expected)
     print(results.tail(9).to_string(index=False))
     print(f"Complete: {run_dir}")
