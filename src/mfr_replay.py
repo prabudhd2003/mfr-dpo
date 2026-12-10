@@ -57,11 +57,12 @@ METHODS = (
     "dapr_random", "dapr_base",
     "der_pp_lambda_0p003", "der_pp_lambda_0p03", "dapr_sym_lambda_0p003", "dapr_sym_lambda_0p03",
     "dapr_chosen_only", "dapr_rejected_only", "dapr_l2", "lm_sft_1p0", "lm_sft_0p1", "lm_prevref",
+    "lm_sft_0p3", "lm_sft_0p03",
 )
 # Review ablations (amendment 2026-12-07) that use lowest-margin selection.
 REVIEW_LOWEST_MARGIN_METHODS = (
     "dapr_sym_lambda_0p003", "dapr_sym_lambda_0p03", "dapr_chosen_only", "dapr_rejected_only",
-    "dapr_l2", "lm_sft_1p0", "lm_sft_0p1", "lm_prevref",
+    "dapr_l2", "lm_sft_1p0", "lm_sft_0p1", "lm_prevref", "lm_sft_0p3", "lm_sft_0p03",
 )
 REGULARIZATION_METHODS = ("ewc_100", "ewc_1000", "ewc_10000")
 REFRESH_METHODS = (

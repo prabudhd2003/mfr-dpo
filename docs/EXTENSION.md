@@ -161,6 +161,13 @@ Added after all results above, in response to reviewer questions. No tests; repo
   Helpful retention is expected to fall for every method that learns the reversal.
 - Overhead (time, anchor storage, buffer re-scoring) is reported from existing run logs.
 
+## Amendment, 2026-12-10 (SFT strength curve; descriptive)
+On the 8 dev cells (validation), replay + SFT on chosen at strength 0.1 was close to DAPR (final
+average 74.21 vs 73.44) and much better than strength 1.0 (70.81). The strength picked by the
+development rule is 0.1 and stays the reported setting. To compare robustness to strength with
+DAPR's curve (0.003-0.1), `lm_sft_0p3` and `lm_sft_0p03` are added on the same 8 dev cells. They
+do not change the choice of strength, which was made before they were run.
+
 ## Fix, 2026-12-08 (reversed-preference runs; bookkeeping only)
 The DAPR reversal runs trained both stages correctly (about 2 anchored pairs per step, anchor loss
 about 6 to 7 throughout), then failed the final completion check, which required a Stage-1 anchor

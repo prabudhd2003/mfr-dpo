@@ -41,11 +41,12 @@ FEEDBACK_ANCHOR_METHODS = ("dapr_random", *BASE_ANCHOR_METHODS)
 #   dapr_chosen_only / dapr_rejected_only: DAPR's one-sided anchor on one answer only.
 #   dapr_l2: DAPR with a squared penalty instead of Huber (no cap on large drops).
 #   lm_sft_*: replay plus a length-normalized NLL (SFT) term on the CHOSEN answer of replayed
-#             pairs, no anchor (an RPO-style likelihood regularizer), strength 1.0 or 0.1.
+#             pairs, no anchor (an RPO-style likelihood regularizer), strength 1.0, 0.3, 0.1 or 0.03
+#             (0.3 and 0.03 added 2026-12-10 to give SFT a strength curve like DAPR's).
 CHOSEN_ONLY_METHODS = ("dapr_chosen_only",)
 REJECTED_ONLY_METHODS = ("dapr_rejected_only",)
 L2_ANCHOR_METHODS = ("dapr_l2",)
-REPLAY_SFT_METHODS = ("lm_sft_1p0", "lm_sft_0p1")
+REPLAY_SFT_METHODS = ("lm_sft_1p0", "lm_sft_0p1", "lm_sft_0p3", "lm_sft_0p03")
 REVIEW_ANCHOR_METHODS = (*CHOSEN_ONLY_METHODS, *REJECTED_ONLY_METHODS, *L2_ANCHOR_METHODS,
                          *REPLAY_SFT_METHODS)
 # lm_prevref: lowest-margin replay with plain DPO, but the DPO reference during training of each

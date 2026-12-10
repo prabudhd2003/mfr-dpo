@@ -19,7 +19,8 @@ from test_extension import _buffer
 ROOT = Path(__file__).resolve().parents[1]
 LAMBDA_RANDOM = ("der_pp_lambda_0p003", "der_pp_lambda_0p03")
 LOWEST_MARGIN = ("dapr_sym_lambda_0p003", "dapr_sym_lambda_0p03", "dapr_chosen_only",
-                 "dapr_rejected_only", "dapr_l2", "lm_sft_1p0", "lm_sft_0p1", "lm_prevref")
+                 "dapr_rejected_only", "dapr_l2", "lm_sft_1p0", "lm_sft_0p1", "lm_prevref",
+                 "lm_sft_0p3", "lm_sft_0p03")
 
 
 def test_review_methods_select_like_their_base_rule():
@@ -36,7 +37,8 @@ def test_review_methods_select_like_their_base_rule():
 
 def test_review_method_families():
     assert set(mfr_dpo.TWO_WAY_LAMBDA_METHODS) <= set(mfr_dpo.SYMMETRIC_ANCHOR_METHODS)
-    for method in ("dapr_chosen_only", "dapr_rejected_only", "dapr_l2", "lm_sft_1p0", "lm_sft_0p1"):
+    for method in ("dapr_chosen_only", "dapr_rejected_only", "dapr_l2", "lm_sft_1p0", "lm_sft_0p1",
+                   "lm_sft_0p3", "lm_sft_0p03"):
         assert method in mfr_dpo.ANCHOR_METHODS and method not in mfr_dpo.SYMMETRIC_ANCHOR_METHODS
     assert "lm_prevref" not in mfr_dpo.ANCHOR_METHODS
     assert mfr_dpo.PREV_REFERENCE_METHODS == ("lm_prevref",)
@@ -49,7 +51,7 @@ def test_review_protocol_settings():
     expected = {"der_pp_lambda_0p003": 0.003, "der_pp_lambda_0p03": 0.03,
                 "dapr_sym_lambda_0p003": 0.003, "dapr_sym_lambda_0p03": 0.03,
                 "dapr_chosen_only": 0.01, "dapr_rejected_only": 0.01, "dapr_l2": 0.01,
-                "lm_sft_1p0": 1.0, "lm_sft_0p1": 0.1}
+                "lm_sft_1p0": 1.0, "lm_sft_0p1": 0.1, "lm_sft_0p3": 0.3, "lm_sft_0p03": 0.03}
     for method, value in expected.items():
         assert method_anchor_strength(main, method) == value
     llama = load_protocol(ROOT / "configs" / "second_model_protocol.json")

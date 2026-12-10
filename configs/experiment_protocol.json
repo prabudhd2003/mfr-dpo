@@ -54,7 +54,9 @@
     "dapr_l2",
     "lm_sft_1p0",
     "lm_sft_0p1",
-    "lm_prevref"
+    "lm_prevref",
+    "lm_sft_0p3",
+    "lm_sft_0p03"
   ],
   "seeds": [0, 1, 2, 3, 4],
   "extension_seeds": [5, 6, 7, 8, 9],
@@ -118,7 +120,9 @@
     "dapr_rejected_only": 0.01,
     "dapr_l2": 0.01,
     "lm_sft_1p0": 1.0,
-    "lm_sft_0p1": 0.1
+    "lm_sft_0p1": 0.1,
+    "lm_sft_0p3": 0.3,
+    "lm_sft_0p03": 0.03
   },
   "dapr_huber_delta": 1.0,
   "mir_lookahead_steps": 1,
