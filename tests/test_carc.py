@@ -32,6 +32,7 @@ def test_default_group_contains_all_configured_methods():
         "der_pp_lambda_0p003", "der_pp_lambda_0p03", "dapr_sym_lambda_0p003", "dapr_sym_lambda_0p03",
         "dapr_chosen_only", "dapr_rejected_only", "dapr_l2", "lm_sft_1p0", "lm_sft_0p1", "lm_prevref",
         "lm_sft_0p3", "lm_sft_0p03",
+        "dapr_seq_0p001", "dapr_seq_0p003", "dapr_seq_0p01",
     ]
 
 

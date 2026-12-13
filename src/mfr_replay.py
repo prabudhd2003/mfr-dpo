@@ -38,6 +38,7 @@ The methods differ in which stored pairs fill the replay slots of each training 
     dapr_l2         DAPR with a squared (uncapped) penalty instead of Huber
     lm_sft_1p0, lm_sft_0p1                  lowest-margin replay plus NLL on replayed chosen answers
     lm_prevref      lowest-margin replay; training reference = the model at the start of the stage
+    dapr_seq_*      DAPR's one-sided anchor on each answer's summed log-prob instead of per token
 
 Everything here is CPU-only and fully seeded: which pairs enter the buffer depends on the run seed
 and the dataset, never on the method, so every method stores exactly the same candidate pairs.
@@ -58,11 +59,13 @@ METHODS = (
     "der_pp_lambda_0p003", "der_pp_lambda_0p03", "dapr_sym_lambda_0p003", "dapr_sym_lambda_0p03",
     "dapr_chosen_only", "dapr_rejected_only", "dapr_l2", "lm_sft_1p0", "lm_sft_0p1", "lm_prevref",
     "lm_sft_0p3", "lm_sft_0p03",
+    "dapr_seq_0p001", "dapr_seq_0p003", "dapr_seq_0p01",
 )
 # Review ablations (amendment 2026-12-07) that use lowest-margin selection.
 REVIEW_LOWEST_MARGIN_METHODS = (
     "dapr_sym_lambda_0p003", "dapr_sym_lambda_0p03", "dapr_chosen_only", "dapr_rejected_only",
     "dapr_l2", "lm_sft_1p0", "lm_sft_0p1", "lm_prevref", "lm_sft_0p3", "lm_sft_0p03",
+    "dapr_seq_0p001", "dapr_seq_0p003", "dapr_seq_0p01",
 )
 REGULARIZATION_METHODS = ("ewc_100", "ewc_1000", "ewc_10000")
 REFRESH_METHODS = (

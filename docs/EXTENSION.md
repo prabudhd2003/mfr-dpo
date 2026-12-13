@@ -168,6 +168,18 @@ development rule is 0.1 and stays the reported setting. To compare robustness to
 DAPR's curve (0.003-0.1), `lm_sft_0p3` and `lm_sft_0p03` are added on the same 8 dev cells. They
 do not change the choice of strength, which was made before they were run.
 
+## Amendment, 2026-12-13 (sequence-level anchor, SFT on Llama; descriptive)
+Added after all results above, in answer to a mock review. Both are reported descriptively.
+- **Sequence-level anchor** (`dapr_seq_0p001`, `dapr_seq_0p003`, `dapr_seq_0p01`): DAPR's
+  lowest-margin selection and one-sided Huber anchor (δ = 1), applied to each answer's summed
+  log-probability (the saved `chosen_sum` / `rejected_sum`, two numbers per pair) instead of every
+  token. It asks whether the per-token anchor is needed. The sum scale differs from the token
+  scale, so three strengths run on the 8 dev cells and `scripts/pick_strength.py` applies the
+  development rule. The picked strength then runs on the other 22 cells, and all runs get the
+  locked test.
+- **Replay + SFT on chosen on Llama-3.2-3B** (`lm_sft_0p1`, all 18 cells, locked test): the
+  strength picked on Qwen2.5-1.5B, as for DER++-style and Symmetric-DAPR on Llama.
+
 ## Fix, 2026-12-08 (reversed-preference runs; bookkeeping only)
 The DAPR reversal runs trained both stages correctly (about 2 anchored pairs per step, anchor loss
 about 6 to 7 throughout), then failed the final completion check, which required a Stage-1 anchor

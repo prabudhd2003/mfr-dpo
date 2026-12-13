@@ -28,10 +28,11 @@
     "ewc_1000",
     "ewc_10000",
     "der_pp_weak",
-    "dapr_sym_weak"
+    "dapr_sym_weak",
+    "lm_sft_0p1"
   ],
   "seeds": [0, 1, 2],
-  "transfer_methods": ["none", "random", "lowest_margin", "mfr", "dapr_weak", "der_pp_weak", "dapr_sym_weak"],
+  "transfer_methods": ["none", "random", "lowest_margin", "mfr", "dapr_weak", "der_pp_weak", "dapr_sym_weak", "lm_sft_0p1"],
   "joint_seeds": [0, 1, 2],
   "train_pairs": 2000,
   "val_pairs": 200,
@@ -62,7 +63,8 @@
     "dapr_weak": 0.01,
     "dapr_gated": 0.1,
     "der_pp_weak": 0.01,
-    "dapr_sym_weak": 0.01
+    "dapr_sym_weak": 0.01,
+    "lm_sft_0p1": 0.1
   },
   "dapr_huber_delta": 1.0,
   "mir_lookahead_steps": 1,

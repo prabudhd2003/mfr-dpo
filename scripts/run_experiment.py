@@ -74,6 +74,10 @@ DAPR_RULES = {
     "lm_sft_0p3": "lowest_margin_replay_chosen_nll_mean_per_token_v1",
     "lm_sft_0p03": "lowest_margin_replay_chosen_nll_mean_per_token_v1",
     "lm_prevref": "lowest_margin_replay_dpo_reference_start_of_stage_v1",
+    # Sequence-level anchor (amendment 2026-12-13)
+    "dapr_seq_0p001": "lowest_margin_directional_peak_sequence_anchor_v1",
+    "dapr_seq_0p003": "lowest_margin_directional_peak_sequence_anchor_v1",
+    "dapr_seq_0p01": "lowest_margin_directional_peak_sequence_anchor_v1",
 }
 
 

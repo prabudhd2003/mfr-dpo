@@ -617,3 +617,53 @@ $SB --job-name=rv-locked-joint7b --time=04:00:00 --account=$EA --output=$Q/logs/
 **Wave 4** (after a and c): the SFT strength is picked from the dev validation results by DAPR's
 rule, then that method runs on the other 22 cells with the locked test; Llama DER++-style and
 Symmetric-DAPR get the same generation, WildGuard, IFEval and judge steps as e and Wave 2.
+
+### 14g. Sequence-level anchor and SFT on Llama (EXTENSION.md amendment 2026-12-13)
+
+Same shared variables as 14f. Step 1 (7 jobs; the locked tests wait for training by themselves):
+```bash
+SEQ=dapr_seq_0p001,dapr_seq_0p003,dapr_seq_0p01
+# a. 1.5B sequence-level anchor, 3 strengths x 8 dev cells (2 jobs of 12 runs, ~6 h each)
+for pair in "1 2" "3 4"; do
+  set -- $pair
+  for o in $1 $2; do for s in 0 1; do echo "$o $s $SEQ"; done; done > ~/seq_dev_o$1$2.txt
+done
+J1=$($SB --parsable --job-name=seq-dev-o12 --time=10:00:00 --account=$TA --output=$A/logs/%x_%j.out \
+  $REPO/scripts/carc_batch.sh group $MAIN $A ~/seq_dev_o12.txt)
+J2=$($SB --parsable --job-name=seq-dev-o34 --time=10:00:00 --account=$TA --output=$A/logs/%x_%j.out \
+  $REPO/scripts/carc_batch.sh group $MAIN $A ~/seq_dev_o34.txt)
+# b. Llama SFT on chosen, 18 cells (one job per seed)
+JL=""
+for s in 0 1 2; do
+  for o in 1 2 3 4 5 6; do echo "$o $s lm_sft_0p1"; done > ~/sft_llama_s$s.txt
+  JL=$JL:$($SB --parsable --job-name=sft-llama-s$s --time=16:00:00 --account=$TA \
+    --output=$L/logs/%x_%j.out $REPO/scripts/carc_batch.sh group $LP $L ~/sft_llama_s$s.txt)
+done
+# c. locked tests, each after its training jobs
+for o in 1 2 3 4; do for s in 0 1; do for m in ${SEQ//,/ }; do echo $R/v2_o${o}_${m}_s$s; done; done; done > ~/seq_locked_dev.txt
+for s in 0 1 2; do for o in 1 2 3 4 5 6; do echo $LR/v2_o${o}_lm_sft_0p1_s$s; done; done > ~/sft_locked_llama.txt
+$SB --job-name=seq-locked-dev --time=06:00:00 --account=$TA --dependency=afterok:$J1:$J2 \
+  --output=$A/logs/%x_%j.out $REPO/scripts/carc_batch.sh locked $MAIN $A ~/seq_locked_dev.txt
+$SB --job-name=sft-locked-llama --time=06:00:00 --account=$TA --dependency=afterok$JL \
+  --output=$L/logs/%x_%j.out $REPO/scripts/carc_batch.sh locked $LP $L ~/sft_locked_llama.txt
+```
+
+Step 2, after seq-dev-o12 and seq-dev-o34 finish (3 jobs):
+```bash
+python scripts/pick_strength.py --artifacts $A --methods $SEQ | tee ~/seq_pick.txt
+PICK=$(tail -1 ~/seq_pick.txt | awk '$1=="PICK"{print $2}'); echo $PICK
+for part in 0 1; do
+  for s in 0 1 2 3 4; do for o in 1 2 3 4 5 6; do
+    if [ $o -le 4 ] && [ $s -le 1 ]; then continue; fi        # dev cells already ran
+    [ $(( (o + s) % 2 )) = $part ] && echo "$o $s $PICK"
+  done; done > ~/seq_rest_$part.txt
+done
+K1=$($SB --parsable --job-name=seq-rest-0 --time=10:00:00 --account=$TA --output=$A/logs/%x_%j.out \
+  $REPO/scripts/carc_batch.sh group $MAIN $A ~/seq_rest_0.txt)
+K2=$($SB --parsable --job-name=seq-rest-1 --time=10:00:00 --account=$TA --output=$A/logs/%x_%j.out \
+  $REPO/scripts/carc_batch.sh group $MAIN $A ~/seq_rest_1.txt)
+awk '{print "'$R'/v2_o"$1"_"$3"_s"$2}' ~/seq_rest_0.txt ~/seq_rest_1.txt > ~/seq_locked_rest.txt
+$SB --job-name=seq-locked-rest --time=06:00:00 --account=$TA --dependency=afterok:$K1:$K2 \
+  --output=$A/logs/%x_%j.out $REPO/scripts/carc_batch.sh locked $MAIN $A ~/seq_locked_rest.txt
+```
+

@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LAMBDA_RANDOM = ("der_pp_lambda_0p003", "der_pp_lambda_0p03")
 LOWEST_MARGIN = ("dapr_sym_lambda_0p003", "dapr_sym_lambda_0p03", "dapr_chosen_only",
                  "dapr_rejected_only", "dapr_l2", "lm_sft_1p0", "lm_sft_0p1", "lm_prevref",
-                 "lm_sft_0p3", "lm_sft_0p03")
+                 "lm_sft_0p3", "lm_sft_0p03", "dapr_seq_0p001", "dapr_seq_0p003", "dapr_seq_0p01")
+SEQUENCE = ("dapr_seq_0p001", "dapr_seq_0p003", "dapr_seq_0p01")
 
 
 def test_review_methods_select_like_their_base_rule():
@@ -41,6 +42,10 @@ def test_review_method_families():
                    "lm_sft_0p3", "lm_sft_0p03"):
         assert method in mfr_dpo.ANCHOR_METHODS and method not in mfr_dpo.SYMMETRIC_ANCHOR_METHODS
     assert "lm_prevref" not in mfr_dpo.ANCHOR_METHODS
+    assert mfr_dpo.SEQUENCE_ANCHOR_METHODS == SEQUENCE
+    for method in SEQUENCE:
+        assert method in mfr_dpo.ANCHOR_METHODS and method not in mfr_dpo.SYMMETRIC_ANCHOR_METHODS
+        assert method not in mfr_dpo.REVIEW_ANCHOR_METHODS
     assert mfr_dpo.PREV_REFERENCE_METHODS == ("lm_prevref",)
 
 
@@ -51,13 +56,17 @@ def test_review_protocol_settings():
     expected = {"der_pp_lambda_0p003": 0.003, "der_pp_lambda_0p03": 0.03,
                 "dapr_sym_lambda_0p003": 0.003, "dapr_sym_lambda_0p03": 0.03,
                 "dapr_chosen_only": 0.01, "dapr_rejected_only": 0.01, "dapr_l2": 0.01,
-                "lm_sft_1p0": 1.0, "lm_sft_0p1": 0.1, "lm_sft_0p3": 0.3, "lm_sft_0p03": 0.03}
+                "lm_sft_1p0": 1.0, "lm_sft_0p1": 0.1, "lm_sft_0p3": 0.3, "lm_sft_0p03": 0.03,
+                "dapr_seq_0p001": 0.001, "dapr_seq_0p003": 0.003, "dapr_seq_0p01": 0.01}
     for method, value in expected.items():
         assert method_anchor_strength(main, method) == value
     llama = load_protocol(ROOT / "configs" / "second_model_protocol.json")
     for method in ("der_pp_weak", "dapr_sym_weak"):
         assert method in llama["secondary_methods"] and method in llama["transfer_methods"]
         assert method_anchor_strength(llama, method) == 0.01
+    # Amendment 2026-12-13: replay + SFT on chosen at the strength picked on Qwen-1.5B.
+    assert "lm_sft_0p1" in llama["secondary_methods"] and "lm_sft_0p1" in llama["transfer_methods"]
+    assert method_anchor_strength(llama, "lm_sft_0p1") == 0.1
     seven = load_protocol(ROOT / "configs" / "qwen7b_5task_protocol.json")
     assert seven["joint_seeds"] == [0, 1, 2] and len(protocol_behaviors(seven)) == 5
 
@@ -124,6 +133,44 @@ assert model.training and all(torch.equal(a, b) for a, b in zip(live, model.para
 loss, _ = mfr_dpo.dpo_loss(model, batch, 0.1, method='lm_prevref', reference_state=snapshot)
 loss.backward()
 assert all(p.grad is not None for p in model.parameters())
+"""
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_sequence_anchor_with_real_torch():
+    """Amendment 2026-12-13: the one-sided anchor on each answer's summed log-probability."""
+    if subprocess.run([sys.executable, "-c", "import torch"], capture_output=True).returncode:
+        pytest.skip("needs real torch (run on CARC)")
+    code = f"""
+import sys, types
+sys.path.insert(0, {str(ROOT / 'src')!r})
+import numpy as np, torch
+sys.modules['peft'] = types.SimpleNamespace(LoraConfig=object, PeftModel=object,
+    get_peft_model=lambda *a, **k: None, prepare_model_for_kbit_training=lambda *a, **k: None)
+sys.modules['transformers'] = types.SimpleNamespace(AutoModelForCausalLM=object, AutoTokenizer=object,
+    BitsAndBytesConfig=object, get_linear_schedule_with_warmup=lambda *a, **k: None)
+import mfr_dpo
+batch = {{'n_pairs': 1, 'is_replay': [True], 'pair_ids': ['a'], 'anchor_gate_recorded': [True],
+          'anchor_gate_active': [True]}}
+seq_index = torch.tensor([0, 0, 1])
+anchors = {{'a': {{'chosen': np.array([-1.0, -1.0]), 'rejected': np.array([-1.0]),
+                  'chosen_sum': -2.0, 'rejected_sum': -1.0}}}}
+policy = torch.zeros(2)
+def reg(method, values):
+    return float(mfr_dpo._anchor_regularizer(method, policy, torch.tensor(values), seq_index, batch, anchors)[0])
+for m in {SEQUENCE!r}:
+    # Tokens trade off: one chosen token fell, the other rose by the same amount. Token-level DAPR
+    # penalizes the fall; the sequence-level anchor sees an unchanged sum and does not.
+    assert reg('dapr', [-1.5, -0.5, -1.0]) > 0 and reg(m, [-1.5, -0.5, -1.0]) == 0.0
+    assert reg(m, [-0.5, -0.5, -1.0]) == 0.0           # chosen sum rose: free
+    assert reg(m, [-1.0, -1.0, -2.0]) == 0.0           # rejected sum fell: free
+    assert np.isclose(reg(m, [-1.25, -1.25, -1.0]), 0.125)  # chosen sum fell by 0.5: 0.5 * 0.5**2
+    assert np.isclose(reg(m, [-1.0, -1.0, 0.5]), 1.0)       # rejected rose by 1.5: Huber linear part
+    assert np.isclose(reg(m, [-1.25, -1.25, 0.5]), 1.125)   # both sides add up
+x = torch.tensor([-1.5, -1.5, -1.0], requires_grad=True)
+loss, _ = mfr_dpo._anchor_regularizer('dapr_seq_0p01', policy, x, seq_index, batch, anchors)
+loss.backward()
+assert torch.allclose(x.grad, torch.tensor([-1.0, -1.0, 0.0]))   # pushes the chosen tokens back up
 """
     subprocess.run([sys.executable, "-c", code], check=True)
 

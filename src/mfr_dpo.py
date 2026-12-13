@@ -54,10 +54,17 @@ REVIEW_ANCHOR_METHODS = (*CHOSEN_ONLY_METHODS, *REJECTED_ONLY_METHODS, *L2_ANCHO
 # frozen base model. Evaluation and buffer scoring keep the frozen base as reference, so its
 # reported margins are on the same scale as every other method.
 PREV_REFERENCE_METHODS = ("lm_prevref",)
+# Sequence-level anchor (amendment 2026-12-13): DAPR's lowest-margin selection and one-sided Huber
+# anchor, but applied to each answer's SUMMED log-probability (two numbers per pair, the saved
+# chosen_sum / rejected_sum) instead of every token. Penalizes only a drop of the chosen answer's
+# total log-prob or a rise of the rejected answer's below / above its value when the pair was
+# learned, so individual tokens may trade off against each other. Strengths 0.001, 0.003, 0.01 on
+# the 8 dev cells; the reported strength is picked with DAPR's development rule.
+SEQUENCE_ANCHOR_METHODS = ("dapr_seq_0p001", "dapr_seq_0p003", "dapr_seq_0p01")
 ANCHOR_METHODS = (
     "dapr", "dapr_weak", "dapr_gated", "dapr_c", "copr_adapted",
     *SYMMETRIC_ANCHOR_METHODS, *DAPR_LAMBDA_METHODS, *DAPR_BUDGET_METHODS,
-    *FEEDBACK_ANCHOR_METHODS, *REVIEW_ANCHOR_METHODS,
+    *FEEDBACK_ANCHOR_METHODS, *REVIEW_ANCHOR_METHODS, *SEQUENCE_ANCHOR_METHODS,
 )
 EWC_METHODS = ("ewc_100", "ewc_1000", "ewc_10000")
 # Diagnostics that describe the anchors actually applied. They are averaged over anchored
@@ -265,6 +272,25 @@ def _anchor_regularizer(method, policy, token_logp, seq_index, batch, anchors, h
             chosen_rates.append(float(current_log_distribution[0] < target_log_distribution[0]))
             rejected_rates.append(float(current_log_distribution[1] > target_log_distribution[1]))
             cap_rates.append(0.0)
+            shifts.append(0.0)
+            continue
+
+        if method in SEQUENCE_ANCHOR_METHODS:
+            # One-sided Huber on the summed log-probability of each answer (not per token).
+            chosen_violation = F.relu(
+                torch.as_tensor(saved["chosen_sum"], device=current_chosen.device,
+                                dtype=current_chosen.dtype) - current_chosen.sum()
+            )
+            rejected_violation = F.relu(
+                current_rejected.sum() - torch.as_tensor(
+                    saved["rejected_sum"], device=current_rejected.device,
+                    dtype=current_rejected.dtype)
+            )
+            penalties.append(_huber(chosen_violation, huber_delta)
+                             + _huber(rejected_violation, huber_delta))
+            chosen_rates.append(float(chosen_violation.item() > 0))
+            rejected_rates.append(float(rejected_violation.item() > 0))
+            cap_rates.append(float(max(chosen_violation.item(), rejected_violation.item()) > huber_delta))
             shifts.append(0.0)
             continue
 
